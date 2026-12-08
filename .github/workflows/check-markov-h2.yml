@@ -1,0 +1,60 @@
+name: Lean proof check
+run-name: Check Markov uniqueness H2
+on:
+  push:
+    branches: [oma/check-markov-h2-20261208]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ELAN_HOME: /mnt/oma/elan
+      OMA_FC: /mnt/oma/fc
+      OMA_CHECK_GIT_SOURCE: '1'
+      PROOF: proofs/wp-uniqueness-conjecture-for-markov-numbers.R1.H2.lean
+      PROOF_BLOB: 727ee6d21c211af63d9e2ee9a3e110be15125d1b
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            data
+            tools
+      - name: Verify the proof blob and lint the submission
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse "HEAD:$PROOF")" = "$PROOF_BLOB"
+          prerequisite=reductions/wp-uniqueness-conjecture-for-markov-numbers.R1.lean
+          statement=statements/wp-uniqueness-conjecture-for-markov-numbers.lean
+          for source in "$PROOF" "$prerequisite" "$statement"; do
+            mkdir -p "$(dirname "$source")"
+            git show "HEAD:$source" > "$source"
+          done
+          python3 -I tools/lint.py "$PROOF" data/catalog.json
+      - name: Prepare the pinned Lean project
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /mnt/oma
+          sudo chown "$(id -u):$(id -g)" /mnt/oma
+          pin=$(python3 -I -c 'import json; print(json.load(open("data/catalog.json"))["meta"]["upstreamCommit"])')
+          git init -q "$OMA_FC"
+          git -C "$OMA_FC" fetch -q --depth 1 https://github.com/google-deepmind/formal-conjectures "$pin"
+          git -C "$OMA_FC" checkout -q --detach FETCH_HEAD
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          cd "$OMA_FC"
+          "$ELAN_HOME/bin/lake" exe cache get
+          echo "$ELAN_HOME/bin" >> "$GITHUB_PATH"
+      - name: Compile the proof and audit its axioms
+        run: |
+          set -euo pipefail
+          tools/check.sh "$PROOF" verdict.json || { cat verdict.json; exit 1; }
+          cat verdict.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lean-verdict
+          path: verdict.json
+          if-no-files-found: ignore
