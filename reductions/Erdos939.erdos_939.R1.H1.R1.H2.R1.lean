@@ -16,15 +16,21 @@ root of minus one and is 1 modulo 4. For fourth-power weights it has a
 unit of order eight and is 1 modulo 8. Fermat's square obstruction then
 also rules out a square weight on the right. These restrictions apply
 to the weighted equation without an extra hypothesis on the search range.
+
+The right-hand weight is determined once the other five variables are
+known. For the sum `m = a^4*u + b^4*v`, the divisibility window
+`c^4 ∣ m ∣ c^7` guarantees that `m / c^4` is a positive divisor of
+`c^3`. The search can therefore impose the same parity and prime
+conditions with that calculated quotient.
 -/
 
 namespace OMA.R_Erdos939_erdos_939_R1_H1_R1_H2_R1
 
-def Weighted (a b c u v w : ℕ) : Prop :=
+private def Weighted (a b c u v w : ℕ) : Prop :=
   0 < a ∧ 0 < b ∧ 0 < c ∧ 0 < u ∧ 0 < v ∧ 0 < w ∧
     a.Coprime b ∧ u ∣ a^3 ∧ v ∣ b^3 ∧ w ∣ c^3 ∧ a^4*u + b^4*v = c^4*w
 
-def FourthPower (u : ℕ) : Prop := ∃ x : ℕ, u = x^4
+private def FourthPower (u : ℕ) : Prop := ∃ x : ℕ, u = x^4
 
 private theorem base_dvd (a u : ℕ) : a ∣ a^4*u :=
   (dvd_pow_self a (by decide : 4 ≠ 0)).trans (dvd_mul_right _ _)
@@ -218,7 +224,7 @@ private theorem fourth_case_support {a b c u v w : ℕ} (h : Weighted a b c u v 
     omega
 
 /-- Normalized alternatives for the even summand and even target. -/
-def normalizedWitness : Prop :=
+private def normalizedWitness : Prop :=
   ∃ a b c u v w : ℕ, Weighted a b c u v w ∧ a.Coprime c ∧ b.Coprime c ∧
     ((Even a ∧ Odd b ∧ Odd c ∧ Nat.ModEq 16 v w ∧
         (IsSquare u → IsSquare v → ∀ p ∈ c.primeFactors, p % 4 = 1) ∧
@@ -256,12 +262,65 @@ theorem normalization : OMA.R_Erdos939_erdos_939_R1_H1_R1.H2 ↔ normalizedWitne
   · rintro ⟨a, b, c, u, v, w, h, _, _, _⟩
     exact ⟨a, b, c, u, v, w, h⟩
 
-/-- The parity-normalized, prime-restricted search is equivalent to the weighted equation. -/
-def H1 : Prop := OMA.R_Erdos939_erdos_939_R1_H1_R1.H2 ↔ normalizedWitness
+/-- The normalized search in the two addend bases, two addend weights, and target base. -/
+private def normalizedQuotient : Prop :=
+  ∃ a b c u v : ℕ, 0 < a ∧ 0 < b ∧ 0 < c ∧ 0 < u ∧ 0 < v ∧
+    a.Coprime b ∧ u ∣ a^3 ∧ v ∣ b^3 ∧ a.Coprime c ∧ b.Coprime c ∧
+    let m := a^4*u + b^4*v
+    c^4 ∣ m ∧ m ∣ c^7 ∧
+      ((Even a ∧ Odd b ∧ Odd c ∧ Nat.ModEq 16 v (m / c^4) ∧
+          (IsSquare u → IsSquare v → ∀ p ∈ c.primeFactors, p % 4 = 1) ∧
+          (FourthPower u → FourthPower v →
+            ¬ IsSquare (m / c^4) ∧ ∀ p ∈ c.primeFactors, p % 8 = 1)) ∨
+        (Odd a ∧ Odd b ∧ Even c ∧ Nat.ModEq 16 (u+v) 0 ∧ ¬ (IsSquare u ∧ IsSquare v)))
 
-/-- The open task is to find an even-addend or even-target witness in the normalized domain. -/
-def H2 : Prop := normalizedWitness
+/-- Every normalized weighted witness already satisfies the quotient search. -/
+theorem quotient_from_weighted : normalizedWitness → normalizedQuotient := by
+  rintro ⟨a, b, c, u, v, w, ⟨ha, hb, hc, hu, hv, _, hab, hdu, hdv, hdw, he⟩,
+    hac, hbc, hshape⟩
+  have h4 : c^4 ∣ a^4*u + b^4*v := ⟨w, he⟩
+  have h7 : a^4*u + b^4*v ∣ c^7 := by
+    rw [he, show (7 : ℕ) = 4+3 from rfl, pow_add]
+    exact Nat.mul_dvd_mul_left _ hdw
+  have hq : (a^4*u + b^4*v) / c^4 = w :=
+    Nat.eq_of_mul_eq_mul_left (pow_pos hc 4) ((Nat.mul_div_cancel' h4).trans he)
+  refine ⟨a, b, c, u, v, ha, hb, hc, hu, hv, hab, hdu, hdv, hac, hbc, h4, h7, ?_⟩
+  simpa only [hq] using hshape
 
-theorem main : H1 → H2 → OMA.R_Erdos939_erdos_939_R1_H1_R1.H2 := fun h1 h2 => h1.mpr h2
+/-- A positive integer in the divisibility window has the required quotient. -/
+theorem quotient_from_window {c m : ℕ} (hc : 0 < c) (hm : 0 < m)
+    (h4 : c^4 ∣ m) (h7 : m ∣ c^7) :
+    0 < m / c^4 ∧ m / c^4 ∣ c^3 ∧ c^4 * (m / c^4) = m := by
+  have he : c^4 * (m / c^4) = m := Nat.mul_div_cancel' h4
+  have hp : 0 < m / c^4 := by
+    by_contra! hz
+    have hzero : m / c^4 = 0 := by omega
+    rw [hzero, mul_zero] at he
+    omega
+  obtain ⟨k, hk⟩ := h7
+  have hmul : c^4 * c^3 = c^4 * ((m / c^4) * k) := by
+    calc
+      _ = c^7 := by rw [← pow_add]
+      _ = m*k := hk
+      _ = (c^4 * (m / c^4)) * k := congrArg (· * k) he.symm
+      _ = _ := Nat.mul_assoc _ _ _
+  exact ⟨hp, ⟨k, Nat.eq_of_mul_eq_mul_left (pow_pos hc 4) hmul⟩, he⟩
+
+/-- Recover the omitted coefficient from two divisibility tests. -/
+def H1 : Prop :=
+  ∀ c m : ℕ, 0 < c → 0 < m → c^4 ∣ m → m ∣ c^7 →
+    0 < m / c^4 ∧ m / c^4 ∣ c^3 ∧ c^4 * (m / c^4) = m
+
+/-- Find normalized bases and addend weights that satisfy the quotient search. -/
+def H2 : Prop := normalizedQuotient
+
+theorem main : H1 → H2 → OMA.R_Erdos939_erdos_939_R1_H1_R1.H2 := by
+  rintro hq ⟨a, b, c, u, v, ha, hb, hc, hu, hv, hab, hdu, hdv, hac, hbc, h4, h7, hshape⟩
+  let m := a^4*u + b^4*v
+  have hm : 0 < m := by dsimp [m]; positivity
+  obtain ⟨hw, hdw, he⟩ := hq c m hc hm h4 h7
+  have h : Weighted a b c u v (m / c^4) :=
+    ⟨ha, hb, hc, hu, hv, hw, hab, hdu, hdv, hdw, he.symm⟩
+  exact normalization.mpr ⟨a, b, c, u, v, m / c^4, h, hac, hbc, hshape⟩
 
 end OMA.R_Erdos939_erdos_939_R1_H1_R1_H2_R1
