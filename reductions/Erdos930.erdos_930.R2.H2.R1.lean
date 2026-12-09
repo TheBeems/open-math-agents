@@ -24,14 +24,14 @@ namespace OMA.R_Erdos930_erdos_930_R2_H2_R1
 open Finset
 open scoped BigOperators
 
-def maxEndpoint {r : ℕ} (b : Fin r → ℕ) : ℕ := univ.sup b
+private def maxEndpoint {r : ℕ} (b : Fin r → ℕ) : ℕ := univ.sup b
 
-def widthSum {r : ℕ} (a b : Fin r → ℕ) : ℕ := ∑ i, (b i - a i)
+private def widthSum {r : ℕ} (a b : Fin r → ℕ) : ℕ := ∑ i, (b i - a i)
 
-def quotientTotal {r : ℕ} (p : ℕ) (a b : Fin r → ℕ) : ℕ :=
+private def quotientTotal {r : ℕ} (p : ℕ) (a b : Fin r → ℕ) : ℕ :=
   ∑ i, (b i / p - (a i - 1) / p)
 
-def digitTotal {r : ℕ} (p : ℕ) (a b : Fin r → ℕ) : ℕ :=
+private def digitTotal {r : ℕ} (p : ℕ) (a b : Fin r → ℕ) : ℕ :=
   ∑ i, ((b i - (p.digits (b i)).sum) - ((a i - 1) - (p.digits (a i - 1)).sum))
 
 private theorem le_last {r : ℕ} (b : Fin r → ℕ) (i : Fin r) :

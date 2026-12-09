@@ -23,16 +23,16 @@ namespace OMA.R_Erdos912_erdos_912_variants_tao_R2_H1_R1
 open Filter Finset
 open scoped BigOperators Topology
 
-noncomputable def scale (n : ℕ) : ℝ := Real.sqrt ((n : ℝ) / Real.log n)
+private noncomputable def scale (n : ℕ) : ℝ := Real.sqrt ((n : ℝ) / Real.log n)
 
 /-- Distinct quotients `n / p` realized by primes above `sqrt n`. -/
-def occupied (n : ℕ) : Finset ℕ :=
+private def occupied (n : ℕ) : Finset ℕ :=
   ((Nat.primesLE n).filter fun p => n < p*p).image (fun p => n/p)
 
-noncomputable def lowerBand (a : ℝ) (n : ℕ) : Finset ℕ :=
+private noncomputable def lowerBand (a : ℝ) (n : ℕ) : Finset ℕ :=
   (occupied n).filter (fun j => a * scale n ≤ (j : ℝ) ∧ (j : ℝ) ≤ scale n)
 
-noncomputable def upperBand (b : ℝ) (n : ℕ) : Finset ℕ :=
+private noncomputable def upperBand (b : ℝ) (n : ℕ) : Finset ℕ :=
   (occupied n).filter (fun j => scale n < (j : ℝ) ∧ (j : ℝ) ≤ b * scale n)
 
 private noncomputable def below (a : ℝ) (n : ℕ) : Finset ℕ :=
@@ -42,7 +42,7 @@ private noncomputable def above (b : ℝ) (n : ℕ) : Finset ℕ :=
   (occupied n).filter (fun j => b * scale n < (j : ℝ))
 
 /-- The contribution up to the scale `H` predicted by Tao's heuristic. -/
-noncomputable def lowerConstant : ℝ := ∫ t : ℝ in (0 : ℝ)..1, 1 - Real.exp (-2 / t^2)
+private noncomputable def lowerConstant : ℝ := ∫ t : ℝ in (0 : ℝ)..1, 1 - Real.exp (-2 / t^2)
 
 private theorem large_factorization {p n : ℕ} (hp : p.Prime) (hn : n < p*p) :
     n.factorial.factorization p = n/p := by
