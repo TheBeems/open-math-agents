@@ -214,7 +214,7 @@ private theorem eval_check {p n : ℕ} {f b : (ZMod p)[X]} (s : Terms) (bases : 
     have hValue : termValue p a = (a.2 : (ZMod p)[X]) * X ^ a.1 := by
       rw [termValue, ← C_mul_X_pow_eq_monomial, C_eq_natCast]
     have hConst : termValue p (0,a.2) = (a.2 : (ZMod p)[X]) := by
-      simp [termValue, Polynomial.C_eq_natCast]
+      simp [termValue, monomial_zero_left, Polynomial.C_eq_natCast]
     simp only [hValue, hConst, map_mul, map_pow, map_natCast, Polynomial.aeval_X, hB _ hs.1]
 
 private theorem reverse_map_of_certificate {p n : ℕ} {s : Terms}
@@ -1229,7 +1229,7 @@ private theorem reverse_eq : (sunReverse 35).map (Int.castRingHom (ZMod 223)) = 
 set_option maxRecDepth 16384 in
 set_option maxHeartbeats 15000000 in
 private theorem f_irred : Irreducible f := by
-  have hMonic : f.Monic := reverse_eq ▸ (sunReverse_monic 35).map (Int.castRingHom (ZMod 223))
+  have hMonic : f.Monic := reverse_eq ▸ Polynomial.Monic.map (Int.castRingHom (ZMod 223)) (sunReverse_monic 35)
   have hLead : (Int.castRingHom (ZMod 223)) (sunReverse 35).leadingCoeff ≠ 0 := by
     rw [show (sunReverse 35).leadingCoeff = 1 from sunReverse_monic 35, map_one]
     exact one_ne_zero
@@ -2308,7 +2308,7 @@ private theorem reverse_eq : (sunReverse 39).map (Int.castRingHom (ZMod 139)) = 
 set_option maxRecDepth 16384 in
 set_option maxHeartbeats 15000000 in
 private theorem f_irred : Irreducible f := by
-  have hMonic : f.Monic := reverse_eq ▸ (sunReverse_monic 39).map (Int.castRingHom (ZMod 139))
+  have hMonic : f.Monic := reverse_eq ▸ Polynomial.Monic.map (Int.castRingHom (ZMod 139)) (sunReverse_monic 39)
   have hLead : (Int.castRingHom (ZMod 139)) (sunReverse 39).leadingCoeff ≠ 0 := by
     rw [show (sunReverse 39).leadingCoeff = 1 from sunReverse_monic 39, map_one]
     exact one_ne_zero
