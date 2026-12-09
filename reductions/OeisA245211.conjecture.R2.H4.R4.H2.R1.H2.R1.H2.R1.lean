@@ -10,16 +10,16 @@ namespace OMA.R_OeisA245211_conjecture_R2_H4_R4_H2_R1_H2_R1_H2_R1
 
 open scoped BigOperators
 
-def countTwo (n : ℕ) : ℕ :=
+private def countTwo (n : ℕ) : ℕ :=
   (n.primeFactors.filter (fun p => n.factorization p % 4 = 2)).card
 
-def countSix (n : ℕ) : ℕ :=
+private def countSix (n : ℕ) : ℕ :=
   (n.primeFactors.filter (fun p => n.factorization p % 8 = 6)).card
 
-def countFourteen (n : ℕ) : ℕ :=
+private def countFourteen (n : ℕ) : ℕ :=
   (n.primeFactors.filter (fun p => n.factorization p % 16 = 14)).card
 
-def totalValuation (n : ℕ) : ℕ :=
+private def totalValuation (n : ℕ) : ℕ :=
   ∑ p ∈ n.primeFactors, padicValNat 2 (n.factorization p / 2 + 1)
 
 private def sign (e : ℕ) : Prop := e % 8 = 4 ∨ e % 8 = 6
@@ -29,9 +29,9 @@ private instance (e : ℕ) : Decidable (sign e) := by unfold sign; infer_instanc
 private def unitExponent (e : ℕ) : ℕ :=
   (#[0,1,3,6,2,7,5,4,4,5,7,2,6,3,1,0] : Array ℕ)[e % 32 / 2]!
 
-def countSigns (n : ℕ) : ℕ := (n.primeFactors.filter (fun p => sign (n.factorization p))).card
+private def countSigns (n : ℕ) : ℕ := (n.primeFactors.filter (fun p => sign (n.factorization p))).card
 
-def unitExponentSum (n : ℕ) : ℕ := ∑ p ∈ n.primeFactors, unitExponent (n.factorization p)
+private def unitExponentSum (n : ℕ) : ℕ := ∑ p ∈ n.primeFactors, unitExponent (n.factorization p)
 
 private theorem local_mod_table (i : Fin 32) :
     i.val % 2 = 0 →
