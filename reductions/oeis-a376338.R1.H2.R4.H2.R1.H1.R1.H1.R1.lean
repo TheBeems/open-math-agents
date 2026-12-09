@@ -97,7 +97,7 @@ set_option maxRecDepth 4096 in
 set_option maxHeartbeats 4000000 in
 private theorem block_sieve (withFive : Bool) (i : Fin 16) :
     screenedBlock withFive i = primeBlock withFive i := by
-  cases withFive <;> fin_cases i <;> decide
+  cases withFive <;> fin_cases i <;> decide +kernel
 
 private def allCandidates (withFive : Bool) : List ℕ :=
   (List.ofFn (primeBlock withFive)).flatten
@@ -105,7 +105,7 @@ private def allCandidates (withFive : Bool) : List ℕ :=
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 4000000 in
 private theorem all_nodup (withFive : Bool) : (allCandidates withFive).Nodup := by
-  cases withFive <;> decide
+  cases withFive <;> decide +kernel
 
 private theorem small_prime_covered (withFive : Bool) {q : ℕ} (hq : q < 4000)
     (hel : eligible withFive q) : q ∈ allCandidates withFive := by
@@ -135,7 +135,8 @@ set_option maxRecDepth 4096 in
 set_option maxHeartbeats 4000000 in
 private theorem block_product (withFive : Bool) (i : Fin 16) :
     blockBound withFive i ≤ listProduct (primeBlock withFive i) := by
-  cases withFive <;> fin_cases i <;> decide
+  cases withFive <;> fin_cases i <;>
+    first | decide +kernel | norm_num [blockBound, primeBlock, listProduct, factor]
 
 private def prefixBound (withFive : Bool) : ℚ :=
   if withFive then 369 / 1000 else 19 / 50
