@@ -10,13 +10,13 @@ namespace OMA.R_OeisA245211_conjecture_R2_H4_R4_H2_R1_H2_R1_H1_R1
 
 open scoped BigOperators
 
-def countTwo (n : ℕ) : ℕ :=
+private def countTwo (n : ℕ) : ℕ :=
   (n.primeFactors.filter (fun p => n.factorization p % 4 = 2)).card
 
-def countFour (n : ℕ) : ℕ :=
+private def countFour (n : ℕ) : ℕ :=
   (n.primeFactors.filter (fun p => n.factorization p % 8 = 4)).card
 
-def countHigh (n : ℕ) : ℕ :=
+private def countHigh (n : ℕ) : ℕ :=
   (n.primeFactors.filter (fun p => 8 ≤ n.factorization p % 16)).card
 
 private theorem factor_table (e : Fin 16) (hEven : e.val % 2 = 0)
