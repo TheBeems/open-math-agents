@@ -17,6 +17,7 @@ namespace OMA.R_Erdos324_erdos_324_variants_quintic_R1_H1_R1
 private theorem fifth_power_injective (p : ℕ) [Fact p.Prime]
     (hc : Nat.Coprime 5 (p - 1)) : Function.Injective (fun a : ZMod p => a ^ 5) := by
   intro a b hab
+  change a ^ 5 = b ^ 5 at hab
   by_cases hb : b = 0
   · subst b
     by_contra ha
@@ -57,9 +58,15 @@ private theorem primitive_factorization (p a b f : ℕ) (hp : p.Prime)
         have hcast : (w : ZMod 5) = (a : ZMod 5)^4 := by
           dsimp only [w]
           push_cast
-          have h10 : (10 : ZMod 5) = 0 := by decide
-          have h50 : (50 : ZMod 5) = 0 := by decide
-          have h125 : (125 : ZMod 5) = 0 := by decide
+          have h10 : (10 : ZMod 5) = 0 := by
+            simpa only [Nat.cast_ofNat] using
+              (ZMod.natCast_eq_zero_iff 10 5).mpr (by decide : 5 ∣ 10)
+          have h50 : (50 : ZMod 5) = 0 := by
+            simpa only [Nat.cast_ofNat] using
+              (ZMod.natCast_eq_zero_iff 50 5).mpr (by decide : 5 ∣ 50)
+          have h125 : (125 : ZMod 5) = 0 := by
+            simpa only [Nat.cast_ofNat] using
+              (ZMod.natCast_eq_zero_iff 125 5).mpr (by decide : 5 ∣ 125)
           simp [h10, h50, h125]
         have ha : (a : ZMod 5) ≠ 0 := mt (ZMod.natCast_eq_zero_iff a 5).mp hpa
         exact (pow_ne_zero 4 ha) (hcast.symm.trans ((ZMod.natCast_eq_zero_iff w 5).mpr h))
@@ -114,10 +121,10 @@ private theorem gap_factorization (p x h : ℕ) (hp : p.Prime)
   have hhb : h = d * b := (Nat.mul_div_cancel' (Nat.gcd_dvd_right x h)).symm
   have hab : Nat.Coprime a b := Nat.coprime_div_gcd_div_gcd hd
   have hb : 0 < b := by
-    by_contra! hle
-    have hb0 : b = 0 := by omega
+    apply Nat.pos_of_ne_zero
+    intro hb0
     rw [hhb, hb0, mul_zero] at hh
-    omega
+    exact Nat.lt_irrefl 0 hh
   let f := 5 * a^4 + 10 * a^3 * b + 10 * a^2 * b^2 + 5 * a * b^3 + b^4
   have hf : 0 < f := by dsimp only [f]; positivity
   have hscaled : (x+h)^5 - x^5 = d^5 * (b*f) := by
@@ -130,7 +137,7 @@ private theorem gap_factorization (p x h : ℕ) (hp : p.Prime)
       5 * d.factorization p + (b.factorization p + f.factorization p) := by
     rw [hscaled, Nat.factorization_mul (pow_ne_zero _ hd.ne') (mul_ne_zero hb.ne' hf.ne'),
       Nat.factorization_pow, Nat.factorization_mul hb.ne' hf.ne']
-    simp only [Finsupp.add_apply, Finsupp.smul_apply, nsmul_eq_mul]
+    simp only [Finsupp.add_apply, Finsupp.smul_apply, nsmul_eq_mul, Nat.cast_id]
   have hgap : h.factorization p = d.factorization p + b.factorization p := by
     rw [hhb, Nat.factorization_mul hd.ne' hb.ne', Finsupp.add_apply]
   refine ⟨f.factorization p, primitive_factorization p a b f hp hc hab rfl, ?_⟩
@@ -167,7 +174,7 @@ private theorem compatible_exponents (h k m x y : ℤ) (hh : 0 < h) (hk : 0 < k)
   have hparity : hn.factorization p + kn.factorization p = 2 * m.natAbs.factorization p := by
     have h := congrArg (fun z : ℕ => z.factorization p) hmN.symm
     simpa only [Nat.factorization_pow, Nat.factorization_mul hnp.ne' knp.ne', Finsupp.add_apply,
-      Finsupp.smul_apply, nsmul_eq_mul] using h
+      Finsupp.smul_apply, nsmul_eq_mul, Nat.cast_id] using h
   obtain ⟨ex, hex, hvx⟩ := gap_factorization p xn hn hp hcop hnp
   obtain ⟨ey, hey, hvy⟩ := gap_factorization p yn kn hp hcop knp
   rw [hdiff] at hvx
