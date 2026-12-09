@@ -27,7 +27,7 @@ private theorem scaled_block (c n k : ℕ) :
 private theorem prime_dvd_some_factor {p : ℕ} (hp : p.Prime) (m : ℕ) (s : Finset ℕ) :
     p ∣ (∏ i ∈ s, (m+i)) → ∃ i ∈ s, p ∣ m+i := by
   induction s using Finset.induction_on with
-  | empty => simpa [hp.not_dvd_one]
+  | empty => simp [hp.not_dvd_one]
   | @insert j s hj ih =>
     rw [Finset.prod_insert hj, hp.dvd_mul]
     rintro (h | h)
@@ -84,7 +84,9 @@ private theorem larger_geometric_bound {p k : ℕ} (hp : 11 ≤ p) (hk : p < k) 
     _ = (p^2*2^(p+1))*2^d := by rw [hd, pow_add]; ring
     _ < 3^(p+1)*2^d := Nat.mul_lt_mul_of_pos_right (geometric_bound p hp) (by positivity)
     _ ≤ 3^(p+1)*3^d := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by decide) d)
-    _ = _ := by rw [hd, pow_add]
+    _ = _ := by
+      rw [hd]
+      exact (pow_add (3 : ℕ) (p+1) d).symm
 
 private theorem start_ge_prime {p k n m : ℕ} (hp : p.Prime) (hp₁₁ : 11 ≤ p)
     (hk : 3 ≤ k) (hm : n+k ≤ m)
