@@ -26,7 +26,7 @@ open Finset ArithmeticFunction
 open scoped ArithmeticFunction.sigma BigOperators
 
 /-- Positive odd divisors of the index. -/
-def oddDivisors (k : ℕ) : Finset ℕ := k.divisors.filter Odd
+private def oddDivisors (k : ℕ) : Finset ℕ := k.divisors.filter Odd
 
 private def weight (k : ℕ) : ℕ := σ 0 ((2 : ℕ)^k - 1)
 
@@ -121,11 +121,11 @@ private theorem twice_total (n : ℕ) : 2 * Erdos893.f n ≤ Erdos893.f (2*n) :=
     _ ≤ Erdos893.f (2*n) := sum_doubled_le (fun _ h => h)
 
 /-- Weight on indices with only one odd divisor. -/
-def dyadicWeight (n : ℕ) : ℕ :=
+private def dyadicWeight (n : ℕ) : ℕ :=
   ∑ k ∈ (Icc 1 n).filter (fun k => (oddDivisors k).card ≤ 1), weight k
 
 /-- Weight on other indices whose odd-divisor count is below the cutoff. -/
-def fewDivisorWeight (M n : ℕ) : ℕ :=
+private def fewDivisorWeight (M n : ℕ) : ℕ :=
   ∑ k ∈ (Icc 1 n).filter (fun k => 1 < (oddDivisors k).card ∧
     (oddDivisors k).card < 2*(M+1)), weight k
 
