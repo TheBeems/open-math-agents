@@ -31,9 +31,13 @@ private theorem factor_lower {q : ℕ} (hq : 4000 ≤ q) :
   rw [← one_div]
   linarith
 
+private def trialDivisors : List ℕ :=
+  [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61]
+
 private def eligible (withFive : Bool) (q : ℕ) : Prop :=
-  q.Prime ∧ q % 2 = 1 ∧ q % 3 ≠ 1 ∧ q % 7 ≠ 1 ∧
-    ((withFive = true ∧ q % 5 ≠ 1) ∨ (withFive = false ∧ q ≠ 5))
+  3 ≤ q ∧ q % 2 = 1 ∧ q % 3 ≠ 1 ∧ q % 7 ≠ 1 ∧
+    ((withFive = true ∧ q % 5 ≠ 1) ∨ (withFive = false ∧ q ≠ 5)) ∧
+    trialDivisors.all (fun d => decide (q ≤ d ∨ q % d ≠ 0)) = true
 
 private instance (withFive : Bool) (q : ℕ) : Decidable (eligible withFive q) := by
   unfold eligible
@@ -86,11 +90,13 @@ private def blockBound (withFive : Bool) (i : Fin 16) : ℚ :=
   else
     (![45655, 94667, 97506, 98179, 98577, 98843, 99194, 99264, 99435, 99413, 99510, 99514, 99712, 99615, 99668, 99638] : Fin 16 → ℚ) i) / 100000
 
-set_option maxRecDepth 8192 in
-set_option maxHeartbeats 8000000 in
-private theorem block_covers (withFive : Bool) (i : Fin 16) :
-    ∀ j : Fin 250, eligible withFive (i.val * 250 + j.val) →
-      i.val * 250 + j.val ∈ primeBlock withFive i := by
+private def screenedBlock (withFive : Bool) (i : Fin 16) : List ℕ :=
+  ((List.range 250).map fun j => i.val * 250 + j).filter fun q => decide (eligible withFive q)
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 4000000 in
+private theorem block_sieve (withFive : Bool) (i : Fin 16) :
+    screenedBlock withFive i = primeBlock withFive i := by
   cases withFive <;> fin_cases i <;> decide
 
 private def allCandidates (withFive : Bool) : List ℕ :=
@@ -106,8 +112,10 @@ private theorem small_prime_covered (withFive : Bool) {q : ℕ} (hq : q < 4000)
   let i : Fin 16 := ⟨q / 250, by omega⟩
   let j : Fin 250 := ⟨q % 250, by omega⟩
   have hq' : i.val * 250 + j.val = q := by dsimp [i, j]; omega
-  have hc := block_covers withFive i j (by rw [hq']; exact hel)
-  rw [hq'] at hc
+  have hc : q ∈ screenedBlock withFive i := by
+    apply List.mem_filter.mpr
+    exact ⟨List.mem_map.mpr ⟨j.val, List.mem_range.mpr j.isLt, hq'⟩, decide_eq_true hel⟩
+  rw [block_sieve] at hc
   exact List.mem_flatten_of_mem (List.mem_ofFn.mpr ⟨i, rfl⟩) hc
 
 private def listProduct (qs : List ℕ) : ℚ := (qs.map factor).prod
@@ -123,12 +131,11 @@ private theorem listProduct_flatten (blocks : List (List ℕ)) :
   | cons block rest ih =>
     rw [List.flatten_cons, listProduct_append, ih, List.map_cons, List.prod_cons]
 
-set_option maxRecDepth 8192 in
-set_option maxHeartbeats 8000000 in
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 4000000 in
 private theorem block_product (withFive : Bool) (i : Fin 16) :
     blockBound withFive i ≤ listProduct (primeBlock withFive i) := by
-  cases withFive <;> fin_cases i <;>
-    norm_num [blockBound, primeBlock, listProduct, factor]
+  cases withFive <;> fin_cases i <;> decide
 
 private def prefixBound (withFive : Bool) : ℚ :=
   if withFive then 369 / 1000 else 19 / 50
@@ -230,7 +237,7 @@ private theorem support_bound (withFive : Bool) {p : ℕ} (hp : p.Prime)
       omega
     have ht : q - 1 ∣ m.totient := by
       simpa only [Nat.totient_prime hprime] using Nat.totient_dvd_of_dvd hdiv
-    refine ⟨hprime, hprime.eq_two_or_odd.resolve_left hq2, ?_, ?_, ?_⟩
+    refine ⟨by have := hprime.two_le; omega, hprime.eq_two_or_odd.resolve_left hq2, ?_, ?_, ?_, ?_⟩
     · intro h
       exact hNotThree ((show 3 ∣ q - 1 from ⟨q / 3, by omega⟩).trans ht)
     · intro h
@@ -242,6 +249,15 @@ private theorem support_bound (withFive : Bool) {p : ℕ} (hp : p.Prime)
         have hone : 5 ∣ 1 := hc ▸ Nat.dvd_gcd hfive htot
         norm_num at hone
       · exact Or.inr ⟨hb, fun he => hfive (he ▸ hdiv)⟩
+    · apply List.all_eq_true.mpr
+      intro d hd
+      apply decide_eq_true
+      by_cases hle : q ≤ d
+      · exact Or.inl hle
+      · refine Or.inr fun hm => ?_
+        rcases (Nat.dvd_prime hprime).mp (Nat.dvd_of_mod_eq_zero hm) with rfl | rfl
+        · simp [trialDivisors] at hd
+        · exact hle le_rfl
   have hsub : m.primeFactors.filter (fun q => q < 4000) ⊆ (allCandidates withFive).toFinset := by
     intro q hq
     obtain ⟨hmem, hlt⟩ := Finset.mem_filter.mp hq
