@@ -23,7 +23,7 @@ private def step (p : ℕ × ℕ) : ℕ × ℕ :=
   (p.1+1, if p.1+1 < p.2 then 2*(p.2-p.1) else 2*p.2)
 
 /-- Modular form of the canonical greedy state started at `n`. -/
-def residue (n : ℕ) : ℕ → ℕ
+private def residue (n : ℕ) : ℕ → ℕ
   | 0 => 1
   | t+1 => (2 * residue n t + 1) % (n+1+t)
 
@@ -121,7 +121,7 @@ private theorem hit_of_modular {n t : ℕ} (hn : 21 ≤ n) (hmod : n%4 = 3)
   exact ⟨j, by rw [hj]; exact hhit⟩
 
 /-- The surviving starts from the parent, including all its exclusions. -/
-def admissible (n : ℕ) : Prop :=
+private def admissible (n : ℕ) : Prop :=
   21 ≤ n ∧ n%4 = 3 ∧
     ¬ (∃ q : ℕ, 0 < q ∧ 2^q*4 = n+1+q+2) ∧
     ¬ (∃ q e : ℕ, 0 < q ∧ 0 < e ∧
