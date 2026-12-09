@@ -17,7 +17,7 @@ open Finset
 
 -- Source: https://github.com/lefttosolve2/open-math-agents/blob/main/proofs/Erdos931.erdos_931.R1.H1.lean
 -- The consecutive and distance-two bounds are due to @ivillar.
-def S23 (y : ℕ) : Prop := ∀ p : ℕ, p.Prime → p ∣ y → p = 2 ∨ p = 3
+private def S23 (y : ℕ) : Prop := ∀ p : ℕ, p.Prime → p ∣ y → p = 2 ∨ p = 3
 
 theorem s23_form (y : ℕ) (hy : 0 < y) (h : S23 y) : ∃ a b : ℕ, y = 2 ^ a * 3 ^ b := by
   induction y using Nat.strong_induction_on with
