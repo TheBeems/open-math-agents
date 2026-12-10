@@ -359,7 +359,7 @@ theorem orbitChart {V : Type*} [Finite V] (U A : Equiv.Perm V) (x : V)
     rintro ⟨i, j⟩ ⟨i', j'⟩ h
     have hi : i = i' := hQ.injective (by simpa only [hproject] using congrArg q h)
     subst i'
-    apply Prod.ext rfl
+    apply congrArg (fun t : ZMod m => (i, t))
     apply ZMod.val_injective m
     have hj : j.val < Function.minimalPeriod U ((A : V → V)^[i.val] x) := by
       rw [hPeriod]

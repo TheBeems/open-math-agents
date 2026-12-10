@@ -17,7 +17,7 @@ jobs:
       OMA_CHECK_GIT_SOURCE: '1'
       LTS_BASE: 050036e5f8481dfe0b83a4b003b9cc7f3b9025a5
       PROOF: proofs/arxiv-2509.13432.R1.H2.R1.H1.lean
-      PROOF_BLOB: 79209a05601b980c6d8b9f47d61063bdf436e237
+      PROOF_BLOB: 26b154e2e8e518d51fab67a0cd466d7b399d9607
     defaults:
       run:
         shell: bash
