@@ -12,9 +12,11 @@ For an even total of at least four prime factors, we prove the desired bound
 when the valuations differ or when at least two factors are lost on removing
 repetitions. A single repetition yields a squared base-two Wieferich divisor.
 Three explicit divisors establish the bound at index twelve independently of
-the unknown cofactor. Three minimum-valuation divisors also force a lower
-bound at index twelve. In the presence of the second conjecture, any later
-Fermat number with at most four factors forces a drop. The remaining cases are H1–H3.
+the unknown cofactor. Three minimum-valuation divisors of multiplicity one
+force a fourth distinct minimum at index twelve. In the presence of the
+second conjecture, any later Fermat number with at most four factors forces
+a drop. Five factors can avoid such a drop only in a squarefree pattern with
+four minimum primes. The remaining cases are H1–H3.
 Factor data: http://www.prothsearch.com/fermat.html
 
 Lean formalization: @TheBeems. Additional reuse credit appears below.
@@ -165,60 +167,6 @@ theorem count_distinct_le (n : ℕ) : a n ≤ (Nat.fermatNumber n).primeFactors.
   unfold a
   exact Finset.card_filter_le _ _
 
-/-- If the minimal valuation does not occur at every prime, the complementary part of
-the prime factorization has even positive length, counted with multiplicity. -/
-theorem mixed_valuation_bound (n m : ℕ) (hm : 1 < m) (hΩ : A046052 n = 2 * m)
-    (hmix : ∃ q ∈ (Nat.fermatNumber n).primeFactors,
-      padicValNat 2 (q - 1) ≠ A228845 n) : a n + 1 < A046052 n := by
-  let L : List ℕ := (Nat.fermatNumber n).primeFactorsList
-  let marked (p : ℕ) : Bool := decide (padicValNat 2 (p - 1) = A228845 n)
-  obtain ⟨q, hq, hqne⟩ := hmix
-  have hF : 0 < Nat.fermatNumber n := (by decide : 0 < 2).trans (Nat.two_lt_fermatNumber n)
-  obtain ⟨hqP, hqD, _⟩ := Nat.mem_primeFactors.mp hq
-  have hproper : q < Nat.fermatNumber n := by
-    refine lt_of_le_of_ne (Nat.le_of_dvd hF hqD) ?_
-    intro hqeq
-    have hprime : (Nat.fermatNumber n).Prime := hqeq ▸ hqP
-    have hone : A046052 n = 1 := ArithmeticFunction.cardFactors_apply_prime hprime
-    omega
-  have hProd : L.prod ≡ 1 [MOD 2 ^ (A228845 n + 1)] := by
-    change (Nat.fermatNumber n).primeFactorsList.prod ≡ 1 [MOD 2 ^ (A228845 n + 1)]
-    rw [Nat.prod_primeFactorsList hF.ne']
-    exact fermat_mod hq hproper
-  have hFactor : ∀ p ∈ L, p ≡
-      (if padicValNat 2 (p - 1) = A228845 n then 1 + 2 ^ A228845 n else 1)
-      [MOD 2 ^ (A228845 n + 1)] := by
-    intro p hp
-    exact factor_mod (Nat.mem_primeFactors_iff_mem_primeFactorsList.mpr hp)
-  have heven : Even ((L.filter marked).length) :=
-    parity_of_two_residues (A228845 n) (min_val_pos n) L hProd hFactor
-
-  have hFiltered :
-      (L.filter marked).toFinset =
-        (Nat.fermatNumber n).primeFactors.filter (fun p => padicValNat 2 (p - 1) = A228845 n) := by
-    ext p
-    simp only [L, List.mem_toFinset, List.mem_filter, Finset.mem_filter, marked, decide_eq_true_eq,
-      Nat.mem_primeFactors_iff_mem_primeFactorsList]
-  have hCard : a n ≤ (L.filter marked).length := by
-    unfold a
-    rw [← hFiltered]
-    exact List.toFinset_card_le _
-
-  have hqL : q ∈ L := Nat.mem_primeFactors_iff_mem_primeFactorsList.mp hq
-  have hOther : q ∈ L.filter (fun p => !marked p) :=
-    List.mem_filter.mpr ⟨hqL, by simp [marked, hqne]⟩
-  have hPos : 0 < (L.filter (fun p => !marked p)).length := by
-    refine List.length_pos_iff.mpr ?_
-    intro hempty
-    simpa [hempty] using hOther
-  have hSplit : L.length = (L.filter marked).length + (L.filter (fun p => !marked p)).length :=
-    List.length_eq_length_filter_add (l := L) marked
-  obtain ⟨j, hj⟩ := heven
-  change L.length = 2 * m at hΩ
-  have hOtherTwo : 2 ≤ (L.filter (fun p => !marked p)).length := by omega
-  change a n + 1 < L.length
-  omega
-
 /-- A proper prime factor allows the congruence argument to count the minimum
 valuation with multiplicity. -/
 theorem count_le_even_weight (n : ℕ) {q : ℕ}
@@ -262,10 +210,7 @@ theorem few_factors (n : ℕ) (h : A046052 n ≤ 3) : a n ≤ 2 := by
   · have hc := count_distinct_le n
     rw [hPrime.primeFactors, Finset.card_singleton] at hc
     omega
-  · have hF : 1 < Nat.fermatNumber n := by
-      unfold Nat.fermatNumber
-      have hpow : 0 < (2 : ℕ) ^ (2 ^ n) := by positivity
-      omega
+  · have hF : 1 < Nat.fermatNumber n := (by decide : 1 < 2).trans (Nat.two_lt_fermatNumber n)
     obtain ⟨q, hqP, hqD⟩ := Nat.exists_prime_and_dvd (show Nat.fermatNumber n ≠ 1 by omega)
     have hproper : q < Nat.fermatNumber n := by
       refine lt_of_le_of_ne (Nat.le_of_dvd (by omega) hqD) ?_
@@ -275,6 +220,41 @@ theorem few_factors (n : ℕ) (h : A046052 n ≤ 3) : a n ≤ 2 := by
       Nat.mem_primeFactors.mpr ⟨hqP, hqD, by omega⟩
     obtain ⟨⟨j, hj⟩, hCount, hTotal⟩ := count_le_even_weight n hq hproper
     omega
+
+/-- If the minimal valuation does not occur at every prime, the complementary part of
+the prime factorization has even positive length, counted with multiplicity. -/
+theorem mixed_valuation_bound (n m : ℕ) (hm : 1 < m) (hΩ : A046052 n = 2 * m)
+    (hmix : ∃ q ∈ (Nat.fermatNumber n).primeFactors,
+      padicValNat 2 (q - 1) ≠ A228845 n) : a n + 1 < A046052 n := by
+  let L : List ℕ := (Nat.fermatNumber n).primeFactorsList
+  let marked (p : ℕ) : Bool := decide (padicValNat 2 (p - 1) = A228845 n)
+  let c : ℕ := (L.filter marked).length
+  obtain ⟨q, hq, hqne⟩ := hmix
+  have hF : 0 < Nat.fermatNumber n := (by decide : 0 < 2).trans (Nat.two_lt_fermatNumber n)
+  obtain ⟨hqP, hqD, _⟩ := Nat.mem_primeFactors.mp hq
+  have hproper : q < Nat.fermatNumber n := by
+    refine lt_of_le_of_ne (Nat.le_of_dvd hF hqD) ?_
+    intro hqeq
+    have hprime : (Nat.fermatNumber n).Prime := hqeq ▸ hqP
+    have hone : A046052 n = 1 := ArithmeticFunction.cardFactors_apply_prime hprime
+    omega
+  have hWeight := count_le_even_weight n hq hproper
+  change Even c ∧ a n ≤ c ∧ c ≤ L.length at hWeight
+  obtain ⟨⟨j, hj⟩, hCard, _⟩ := hWeight
+
+  have hqL : q ∈ L := Nat.mem_primeFactors_iff_mem_primeFactorsList.mp hq
+  have hOther : q ∈ L.filter (fun p => !marked p) :=
+    List.mem_filter.mpr ⟨hqL, by simp [marked, hqne]⟩
+  have hPos : 0 < (L.filter (fun p => !marked p)).length := by
+    refine List.length_pos_iff.mpr ?_
+    intro hempty
+    simpa [hempty] using hOther
+  have hSplit : L.length = c + (L.filter (fun p => !marked p)).length :=
+    List.length_eq_length_filter_add (l := L) marked
+  change L.length = 2 * m at hΩ
+  have hOtherTwo : 2 ≤ (L.filter (fun p => !marked p)).length := by omega
+  change a n + 1 < L.length
+  omega
 
 theorem count_eq_distinct_of_uniform (n : ℕ)
     (uniform : ∀ p ∈ (Nat.fermatNumber n).primeFactors,
@@ -563,11 +543,161 @@ theorem three_le_a_twelve : 3 ≤ a 12 := by
   rw [← hcard]
   exact Finset.card_le_card hsub
 
+/-- In an even list, three different entries of multiplicity one leave a fourth distinct entry. -/
+theorem even_length_four_of_three_once (L : List ℕ) {x y z : ℕ}
+    (hxy : x ≠ y) (hxz : x ≠ z) (hyz : y ≠ z)
+    (hx : L.count x = 1) (hy : L.count y = 1) (hz : L.count z = 1)
+    (heven : Even L.length) : 4 ≤ L.toFinset.card := by
+  have hxmem : x ∈ L := List.count_pos_iff.mp (by omega)
+  have hymem : y ∈ L := List.count_pos_iff.mp (by omega)
+  have hzmem : z ∈ L := List.count_pos_iff.mp (by omega)
+  have hsub : ({x, y, z} : Finset ℕ) ⊆ L.toFinset := by
+    intro r hr
+    simp only [Finset.mem_insert, Finset.mem_singleton] at hr
+    rcases hr with rfl | rfl | rfl
+    · exact List.mem_toFinset.mpr hxmem
+    · exact List.mem_toFinset.mpr hymem
+    · exact List.mem_toFinset.mpr hzmem
+  have hthree : ({x, y, z} : Finset ℕ).card = 3 := by
+    have hnx : x ∉ insert y ({z} : Finset ℕ) := by simp [hxy, hxz]
+    have hny : y ∉ ({z} : Finset ℕ) := by simp [hyz]
+    rw [Finset.card_insert_of_notMem hnx, Finset.card_insert_of_notMem hny, Finset.card_singleton]
+  by_contra! hsmall
+  have same : L.toFinset = ({x, y, z} : Finset ℕ) :=
+    (Finset.eq_of_subset_of_card_le hsub (by omega)).symm
+  have nodup : L.Nodup := by
+    apply List.nodup_iff_count_le_one.mpr
+    intro r
+    by_cases hr : r ∈ L
+    · have hmem : r ∈ L.toFinset := List.mem_toFinset.mpr hr
+      rw [same] at hmem
+      simp only [Finset.mem_insert, Finset.mem_singleton] at hmem
+      rcases hmem with rfl | rfl | rfl <;> omega
+    · simp [List.count_eq_zero_of_not_mem hr]
+  have hlen := List.toFinset_card_of_nodup nodup
+  rw [same, hthree] at hlen
+  obtain ⟨k, hk⟩ := heven
+  omega
+
+private theorem fermat_min_filter_count_one {n p : ℕ}
+    (hp : p ∈ (Nat.fermatNumber n).primeFactors) (hmin : padicValNat 2 (p - 1) = A228845 n)
+    (hnsq : ¬ p ^ 2 ∣ Nat.fermatNumber n) :
+    ((Nat.fermatNumber n).primeFactorsList.filter
+      (fun q => decide (padicValNat 2 (q - 1) = A228845 n))).count p = 1 := by
+  let F := Nat.fermatNumber n
+  let marked (q : ℕ) : Bool := decide (padicValNat 2 (q - 1) = A228845 n)
+  have hpPrime := Nat.prime_of_mem_primeFactors hp
+  have hF : F ≠ 0 := by
+    have := Nat.two_lt_fermatNumber n
+    dsimp [F]
+    omega
+  have hpos : 0 < F.factorization p := by
+    rw [← Nat.primeFactorsList_count_eq]
+    exact List.count_pos_iff.mpr (Nat.mem_primeFactors_iff_mem_primeFactorsList.mp hp)
+  have hmax : ¬ 2 ≤ F.factorization p := fun h =>
+    hnsq ((hpPrime.pow_dvd_iff_le_factorization hF).mpr h)
+  have mark : marked p = true := by simp [marked, hmin]
+  change (F.primeFactorsList.filter marked).count p = 1
+  rw [List.count_filter mark, Nat.primeFactorsList_count_eq]
+  omega
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 1500000 in
+theorem twelve_at_least_four_minimal : 4 ≤ a 12 := by
+  let F := Nat.fermatNumber 12
+  let marked (p : ℕ) : Bool := decide (padicValNat 2 (p - 1) = A228845 12)
+  let L := F.primeFactorsList.filter marked
+  have hF : F ≠ 0 := by
+    have := Nat.two_lt_fermatNumber 12
+    dsimp [F]
+    omega
+  have hxSq : ¬ (114689 : ℕ) ^ 2 ∣ F := by decide +kernel
+  have hySq : ¬ (190274191361 : ℕ) ^ 2 ∣ F := by decide +kernel
+  have hzSq : ¬ (1256132134125569 : ℕ) ^ 2 ∣ F := by decide +kernel
+  have hxVal : padicValNat 2 (114689 - 1) = 14 := by decide +kernel
+  have hyVal : padicValNat 2 (190274191361 - 1) = 14 := by decide +kernel
+  have hzVal : padicValNat 2 (1256132134125569 - 1) = 14 := by decide +kernel
+  have hx : L.count 114689 = 1 :=
+    fermat_min_filter_count_one twelve_anchor_one_mem (hxVal.trans twelve_anchor_min.symm) hxSq
+  have hy : L.count 190274191361 = 1 :=
+    fermat_min_filter_count_one twelve_anchor_two_mem (hyVal.trans twelve_anchor_min.symm) hySq
+  have hz : L.count 1256132134125569 = 1 :=
+    fermat_min_filter_count_one twelve_anchor_three_mem (hzVal.trans twelve_anchor_min.symm) hzSq
+  have hprod : F.primeFactorsList.prod ≡ 1 [MOD 2 ^ (A228845 12 + 1)] := by
+    rw [Nat.prod_primeFactorsList hF]
+    exact fermat_mod twelve_anchor_one_mem (by decide +kernel)
+  have heven : Even L.length :=
+    parity_of_two_residues (A228845 12) (min_val_pos 12) F.primeFactorsList hprod
+      (fun p hp => factor_mod (Nat.mem_primeFactors_iff_mem_primeFactorsList.mpr hp))
+  have hCard := even_length_four_of_three_once L
+    (x := 114689) (y := 190274191361) (z := 1256132134125569)
+    (by decide) (by decide) (by decide) hx hy hz heven
+  have hfiltered : L.toFinset =
+      F.primeFactors.filter (fun p => padicValNat 2 (p - 1) = A228845 12) := by
+    ext p
+    simp only [L, marked, List.mem_toFinset, List.mem_filter, Finset.mem_filter,
+      decide_eq_true_eq, Nat.mem_primeFactors_iff_mem_primeFactorsList]
+  rw [hfiltered] at hCard
+  exact hCard
+
+/-- With five prime factors counted with multiplicity and at least four distinct
+minimum-valuation factors, the minimum count is four and the Fermat number is squarefree. -/
+theorem five_profile (n : ℕ) (hf : A046052 n = 5) (ha : 4 ≤ a n) :
+    a n = 4 ∧ Squarefree (Nat.fermatNumber n) := by
+  let F : ℕ := Nat.fermatNumber n
+  let L : List ℕ := F.primeFactorsList
+  let marked (p : ℕ) : Bool := decide (padicValNat 2 (p - 1) = A228845 n)
+  let c : ℕ := (L.filter marked).length
+  have hF : 1 < F := (by decide : 1 < 2).trans (Nat.two_lt_fermatNumber n)
+  obtain ⟨p, hpP, hpD⟩ := Nat.exists_prime_and_dvd hF.ne'
+  have hproper : p < F := by
+    refine lt_of_le_of_ne (Nat.le_of_dvd (by omega) hpD) ?_
+    intro hpEq
+    have hprime : F.Prime := hpEq ▸ hpP
+    have hone : A046052 n = 1 := ArithmeticFunction.cardFactors_apply_prime hprime
+    omega
+  have hp : p ∈ F.primeFactors := Nat.mem_primeFactors.mpr ⟨hpP, hpD, by omega⟩
+  have hWeight := count_le_even_weight n hp hproper
+  change Even c ∧ a n ≤ c ∧ c ≤ L.length at hWeight
+  obtain ⟨⟨j, hj⟩, hCount, hTotal⟩ := hWeight
+  change L.length = 5 at hf
+  have hc : c = 4 := by omega
+  have hOthers : L.length = c + (L.filter (fun q => !marked q)).length :=
+    List.length_eq_length_filter_add (l := L) marked
+  have hNonempty : L.filter (fun q => !marked q) ≠ [] := by
+    refine List.length_pos_iff.mp ?_
+    omega
+  obtain ⟨q, hq⟩ := List.exists_mem_of_ne_nil _ hNonempty
+  obtain ⟨hqL, hqOther⟩ := List.mem_filter.mp hq
+  have hqne : padicValNat 2 (q - 1) ≠ A228845 n := by
+    intro hqEq
+    simp [marked, hqEq] at hqOther
+  have hqF : q ∈ F.primeFactors := Nat.mem_primeFactors_iff_mem_primeFactorsList.mpr hqL
+  have hCardLower : a n < F.primeFactors.card := by
+    unfold a
+    change (F.primeFactors.filter (fun r => padicValNat 2 (r - 1) = A228845 n)).card <
+      F.primeFactors.card
+    apply Finset.card_lt_card
+    refine Finset.ssubset_iff_subset_ne.mpr ⟨Finset.filter_subset _ _, ?_⟩
+    intro hEq
+    have hqMin : q ∈ F.primeFactors.filter (fun r => padicValNat 2 (r - 1) = A228845 n) :=
+      hEq.symm ▸ hqF
+    exact hqne (Finset.mem_filter.mp hqMin).2
+  have hCardUpper : F.primeFactors.card ≤ L.length := List.toFinset_card_le L
+  have hCardEq : F.primeFactors.card = L.length := by omega
+  refine ⟨by omega, ?_⟩
+  apply (ArithmeticFunction.cardDistinctFactors_eq_cardFactors_iff_squarefree
+    (by omega : F ≠ 0)).mp
+  rw [ArithmeticFunction.cardDistinctFactors_apply, ArithmeticFunction.cardFactors_apply,
+    ← List.card_toFinset]
+  exact hCardEq
+
 /-- A remaining drop when every later Fermat number has at least five prime factors
 with multiplicity, and there is no Fermat prime after index five. -/
 def H1 : Prop :=
   (∀ n : ℕ, 5 < n → ¬ (Nat.fermatNumber n).Prime) →
-    (∀ n : ℕ, 12 < n → 5 ≤ A046052 n) →
+    (∀ n : ℕ, 12 < n → 5 ≤ A046052 n ∧
+      (A046052 n = 5 → a n = 4 ∧ Squarefree (Nat.fermatNumber n))) →
     ∃ n : ℕ, 5 ≤ n ∧ a (n+1) < a n
 
 /-- An even factorization into at least four distinct primes has a nonminimal valuation. -/
@@ -608,8 +738,10 @@ theorem main : H1 → H2 → H3 → type_of% @OMA.S_oeis_a393840.main := by
   intro mono
   have hnoprime (n : ℕ) (hn : 5 < n) (hp : (Nat.fermatNumber n).Prime) : False :=
     not_monotone_of_later_prime hn hp mono
-  have hmany (n : ℕ) (hn : 12 < n) : 5 ≤ A046052 n := by
-    have hlarge := le_trans three_le_a_twelve (mono hn.le)
+  have hmany (n : ℕ) (hn : 12 < n) : 5 ≤ A046052 n ∧
+      (A046052 n = 5 → a n = 4 ∧ Squarefree (Nat.fermatNumber n)) := by
+    have hlarge := le_trans twelve_at_least_four_minimal (mono hn.le)
+    refine ⟨?_, fun hf => five_profile n hf hlarge⟩
     by_contra! hsmall
     by_cases ht : A046052 n ≤ 3
     · have := few_factors n ht
