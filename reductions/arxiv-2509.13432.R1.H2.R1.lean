@@ -60,6 +60,8 @@ private theorem endpoint_eq_prod_map {n : ℕ}
     show F i (endpoint F w v) = (F i * (w.map F).prod) v
     rw [Equiv.Perm.mul_apply, ih]
 
+-- Word representatives adapted from @MBimrose's free_words.
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/df2f84311089e48341b6b83fdcdb3197eba3479e/reductions/arxiv-2509.13432.R3.lean#L98-L179 (via LTS Wiki)
 /-- Realize a sharply transitive permutation family by positive words containing the prescribed
 empty and one-letter words. -/
 theorem words_of_sharp_family {n : ℕ} {I : Type*} [Fintype I] [Nonempty (Fin n)]
@@ -164,7 +166,7 @@ theorem block_family {V : Type*} {d m : ℕ} (F : Fin 2 → Equiv.Perm V)
         rw [pow_succ']
         change e (U ((U ^ k) x)) = ((e x).1, (e x).2 + ((k + 1 : ℕ) : ZMod m))
         rw [hU, ih]
-        simp only [Prod.fst_mk, Prod.snd_mk, Nat.cast_succ, add_assoc]
+        simp only [Nat.cast_succ, add_assoc]
   refine ⟨P, ?_, ?_, ?_, ?_, ?_⟩
   · intro p
     let S := Subgroup.closure (Set.range F)
@@ -199,7 +201,7 @@ theorem block_family {V : Type*} {d m : ℕ} (F : Fin 2 → Equiv.Perm V)
       have hp_first : p.1 = i := by
         have h := powA p.1.val ((U ^ p.2.val) v)
         rw [hp, powU] at h
-        simp only [Prod.fst_mk, ZMod.natCast_zmod_val] at h
+        simp only [ZMod.natCast_zmod_val] at h
         exact add_left_cancel (h.symm.trans hfirst_target)
       have hp_reach : (U ^ p.2.val) v = x := by
         apply (F 0 ^ i.val).injective

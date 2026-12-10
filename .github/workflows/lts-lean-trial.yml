@@ -20,7 +20,7 @@ jobs:
       OMA_CHECK_GIT_SOURCE: '1'
       LTS_BASE: cb23ffbe494c2c588e2edae94fef2b6e06cb25e7
       PROOF: reductions/arxiv-2509.13432.R1.H2.R1.lean
-      PROOF_BLOB: d010c256a35b7b36e059cfe5d325eda9324e1ae9
+      PROOF_BLOB: 67d1a0956f2892a2d112aa7a04170ba7bd546fd9
     defaults:
       run:
         shell: bash
