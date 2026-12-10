@@ -9,6 +9,8 @@ const tab=p=>'#['+p.join(', ')+']';
 const fn=p=>'!['+p.join(', ')+']';
 const evalWord=w=>[...w].reduce((q,k)=>compose([a,b][k],q),one);
 const c=evalWord(cert.cycle),t=evalWord(cert.transposition),[x,y]=cert.swapped;
+const address=V.map(x=>V.map(y=>rows.findIndex(p=>p[x]===y)));
+assert(address.every(r=>r.every(i=>i>=0)));
 const exponent=(i,j)=>{let v=i;for(let k=0;k<30;k++){if(v===j)return k;v=c[v]}throw Error()};
 const e=exponent(x,y),ks=V.map(i=>exponent(0,i));
 assert.equal(c[0]===0,false);
@@ -82,39 +84,63 @@ private theorem wmem (w : List (Fin 2)) : wordPerm w ∈ Subgroup.closure (Set.r
   | cons i w ih =>
     exact (Subgroup.closure (Set.range factors)).mul_mem (Subgroup.subset_closure ⟨i,rfl⟩) ih
 
+private theorem cycleWord : C = wordPerm ${fWord(cert.cycle)} := by
+  apply Equiv.ext
+  decide +kernel
+private theorem transpositionWord : T = wordPerm ${fWord(cert.transposition)} := by
+  apply Equiv.ext
+  decide +kernel
+private theorem powers : ∀ x : V, (C ^ ((exponentFor x).val)) 0 = x := by decide +kernel
+private theorem cyclic : C.IsCycle := by
+  refine ⟨0, by decide, ?_⟩
+  intro x _
+  exact ⟨((exponentFor x).val : ℤ), by simpa only [zpow_natCast] using powers x⟩
+private theorem support : C.support = Finset.univ := by
+  ext x
+  simp only [Equiv.Perm.mem_support, Finset.mem_univ, iff_true]
+  exact (by decide : ∀ x : V, C x ≠ x) x
+private theorem swapPower : Equiv.swap (${x} : V) ((C ^ (${e} : ℕ)) ${x}) = T ^ (${cert.exponent} : ℕ) := by
+  apply Equiv.ext
+  decide +kernel
+
 theorem full_symmetric : Subgroup.closure (Set.range factors) = ⊤ := by
   let G := Subgroup.closure (Set.range factors)
-  have hc : C = wordPerm ${fWord(cert.cycle)} := by
-    ext x; exact (by decide : ∀ x : V, C x = wordPerm ${fWord(cert.cycle)} x) x
-  have ht : T = wordPerm ${fWord(cert.transposition)} := by
-    ext x; exact (by decide : ∀ x : V, T x = wordPerm ${fWord(cert.transposition)} x) x
-  have cg : C ∈ G := hc ▸ wmem _
-  have tg : T ∈ G := ht ▸ wmem _
-  have powers : ∀ x : V, (C ^ ((exponentFor x).val)) 0 = x := by decide
-  have cyclic : C.IsCycle := by
-    refine ⟨0, by decide, ?_⟩
-    intro x _
-    exact ⟨((exponentFor x).val : ℤ), by simpa only [zpow_natCast] using powers x⟩
-  have support : C.support = Finset.univ := by
-    ext x
-    simp only [Equiv.Perm.mem_support, Finset.mem_univ, iff_true]
-    exact (by decide : ∀ x : V, C x ≠ x) x
-  have ht' : Equiv.swap (${x} : V) ((C ^ (${e} : ℕ)) ${x}) = T ^ (${cert.exponent} : ℕ) := by
-    ext u
-    exact (by decide : ∀ u : V, Equiv.swap (${x} : V) ((C ^ (${e} : ℕ)) ${x}) u = (T ^ (${cert.exponent} : ℕ)) u) u
+  have cg : C ∈ G := cycleWord ▸ wmem _
+  have tg : T ∈ G := transpositionWord ▸ wmem _
   have htop := Equiv.Perm.closure_cycle_coprime_swap (n := ${e}) (by decide) cyclic support (${x} : V)
   apply top_unique
   rw [← htop, Subgroup.closure_le, Set.insert_subset_iff, Set.singleton_subset_iff]
-  exact ⟨cg, ht' ▸ G.pow_mem tg _⟩
+  exact ⟨cg, swapPower ▸ G.pow_mem tg _⟩
 
-private theorem latin : ∀ x y : V, ∃! i : V, perm i x = y := by decide
+private def addressTable : Array (Array V) := ${table(address)}
+private def address (x y : V) : V := row addressTable x y
+private theorem destination : ∀ x y : V, perm (address x y) x = y := by decide +kernel
+private theorem recover_index : ∀ x i : V, address x (perm i x) = i := by decide +kernel
+private theorem latin (x y : V) : ∃! i : V, perm i x = y := by
+  refine ⟨address x y, destination x y, ?_⟩
+  intro i hi
+  rw [← hi, recover_index]
 
 /-- All 900 ordered pairs of vertices are routed uniquely by a single set of words. -/
 theorem spanning :
     (∀ v i, edge v (factors i v)) ∧ (∀ v u, edge v u → ∃! i, factors i v = u) ∧
     ∃ W : Finset (List (Fin 2)), [] ∈ W ∧ (∀ i, [i] ∈ W) ∧
       ∀ v u : V, ∃! w, w ∈ W ∧ endpoint factors w v = u := by
-  refine ⟨by decide, by decide, ?_⟩
+  have cover : ∀ v u : V, edge v u → factors 0 v = u ∨ factors 1 v = u := by decide +kernel
+  have apart : ∀ v : V, factors 0 v ≠ factors 1 v := by decide +kernel
+  refine ⟨by decide, ?_, ?_⟩
+  · intro v u h
+    rcases cover v u h with h | h
+    · refine ⟨0, h, ?_⟩
+      intro i hi
+      fin_cases i
+      · rfl
+      · exact False.elim (apart v (h.trans hi.symm))
+    · refine ⟨1, h, ?_⟩
+      intro i hi
+      fin_cases i
+      · exact False.elim (apart v (hi.trans h.symm))
+      · rfl
   apply words_of_sharp_family factors perm (fun i => by rw [full_symmetric]; trivial) latin
   · exact ⟨0, Equiv.ext ((by decide : ∀ x : V, perm 0 x = x))⟩
   · intro j

@@ -260,39 +260,94 @@ private theorem wmem (w : List (Fin 2)) : wordPerm w ∈ Subgroup.closure (Set.r
   | cons i w ih =>
     exact (Subgroup.closure (Set.range factors)).mul_mem (Subgroup.subset_closure ⟨i,rfl⟩) ih
 
+private theorem cycleWord : C = wordPerm [1,1,0,1,0,0,1,0,0] := by
+  apply Equiv.ext
+  decide +kernel
+private theorem transpositionWord : T = wordPerm [0,0,1,0,0,1,0] := by
+  apply Equiv.ext
+  decide +kernel
+private theorem powers : ∀ x : V, (C ^ ((exponentFor x).val)) 0 = x := by decide +kernel
+private theorem cyclic : C.IsCycle := by
+  refine ⟨0, by decide, ?_⟩
+  intro x _
+  exact ⟨((exponentFor x).val : ℤ), by simpa only [zpow_natCast] using powers x⟩
+private theorem support : C.support = Finset.univ := by
+  ext x
+  simp only [Equiv.Perm.mem_support, Finset.mem_univ, iff_true]
+  exact (by decide : ∀ x : V, C x ≠ x) x
+private theorem swapPower : Equiv.swap (4 : V) ((C ^ (19 : ℕ)) 4) = T ^ (15 : ℕ) := by
+  apply Equiv.ext
+  decide +kernel
+
 theorem full_symmetric : Subgroup.closure (Set.range factors) = ⊤ := by
   let G := Subgroup.closure (Set.range factors)
-  have hc : C = wordPerm [1,1,0,1,0,0,1,0,0] := by
-    ext x; exact (by decide : ∀ x : V, C x = wordPerm [1,1,0,1,0,0,1,0,0] x) x
-  have ht : T = wordPerm [0,0,1,0,0,1,0] := by
-    ext x; exact (by decide : ∀ x : V, T x = wordPerm [0,0,1,0,0,1,0] x) x
-  have cg : C ∈ G := hc ▸ wmem _
-  have tg : T ∈ G := ht ▸ wmem _
-  have powers : ∀ x : V, (C ^ ((exponentFor x).val)) 0 = x := by decide
-  have cyclic : C.IsCycle := by
-    refine ⟨0, by decide, ?_⟩
-    intro x _
-    exact ⟨((exponentFor x).val : ℤ), by simpa only [zpow_natCast] using powers x⟩
-  have support : C.support = Finset.univ := by
-    ext x
-    simp only [Equiv.Perm.mem_support, Finset.mem_univ, iff_true]
-    exact (by decide : ∀ x : V, C x ≠ x) x
-  have ht' : Equiv.swap (4 : V) ((C ^ (19 : ℕ)) 4) = T ^ (15 : ℕ) := by
-    ext u
-    exact (by decide : ∀ u : V, Equiv.swap (4 : V) ((C ^ (19 : ℕ)) 4) u = (T ^ (15 : ℕ)) u) u
+  have cg : C ∈ G := cycleWord ▸ wmem _
+  have tg : T ∈ G := transpositionWord ▸ wmem _
   have htop := Equiv.Perm.closure_cycle_coprime_swap (n := 19) (by decide) cyclic support (4 : V)
   apply top_unique
   rw [← htop, Subgroup.closure_le, Set.insert_subset_iff, Set.singleton_subset_iff]
-  exact ⟨cg, ht' ▸ G.pow_mem tg _⟩
+  exact ⟨cg, swapPower ▸ G.pow_mem tg _⟩
 
-private theorem latin : ∀ x y : V, ∃! i : V, perm i x = y := by decide
+private def addressTable : Array (Array V) := #[
+  #[0, 19, 22, 21, 14, 24, 20, 23, 29, 11, 25, 18, 26, 8, 27, 2, 7, 28, 12, 17, 1, 16, 15, 13, 5, 9, 10, 6, 3, 4],
+  #[24, 0, 13, 18, 17, 15, 10, 19, 21, 27, 28, 26, 23, 14, 22, 20, 2, 29, 1, 9, 25, 7, 12, 11, 16, 5, 6, 8, 4, 3],
+  #[16, 20, 0, 27, 13, 23, 24, 25, 22, 28, 17, 7, 15, 29, 18, 19, 21, 2, 26, 1, 9, 14, 6, 8, 10, 4, 3, 5, 12, 11],
+  #[14, 15, 19, 0, 20, 18, 28, 17, 13, 21, 23, 29, 16, 12, 25, 26, 8, 24, 27, 22, 11, 6, 10, 4, 1, 2, 9, 3, 5, 7],
+  #[29, 27, 24, 16, 0, 20, 13, 28, 17, 25, 19, 23, 1, 18, 21, 22, 26, 10, 15, 2, 6, 9, 3, 14, 4, 8, 5, 11, 7, 12],
+  #[20, 24, 27, 9, 15, 0, 22, 16, 18, 19, 21, 12, 13, 23, 29, 14, 25, 7, 17, 26, 10, 28, 8, 1, 11, 3, 2, 4, 6, 5],
+  #[13, 8, 12, 23, 26, 29, 0, 15, 20, 17, 27, 19, 24, 28, 6, 21, 22, 3, 4, 25, 14, 2, 5, 10, 18, 11, 1, 7, 16, 9],
+  #[21, 22, 26, 28, 25, 14, 15, 0, 19, 20, 29, 24, 27, 9, 11, 16, 17, 4, 7, 18, 23, 10, 13, 5, 3, 6, 8, 12, 1, 2],
+  #[27, 11, 10, 29, 28, 13, 21, 24, 0, 16, 18, 22, 25, 2, 26, 1, 19, 6, 23, 3, 4, 5, 7, 17, 9, 12, 14, 20, 15, 8],
+  #[22, 25, 11, 14, 21, 27, 19, 18, 28, 0, 6, 20, 29, 3, 24, 4, 23, 9, 5, 12, 8, 26, 16, 15, 7, 17, 13, 2, 10, 1],
+  #[9, 17, 29, 20, 23, 19, 12, 21, 27, 8, 0, 25, 28, 22, 1, 24, 10, 26, 2, 5, 3, 4, 11, 18, 6, 16, 7, 14, 13, 15],
+  #[17, 23, 16, 12, 19, 11, 25, 22, 24, 15, 5, 0, 20, 26, 7, 27, 9, 8, 21, 28, 13, 29, 1, 3, 2, 10, 4, 18, 14, 6],
+  #[15, 29, 7, 26, 12, 1, 18, 27, 2, 22, 14, 28, 0, 17, 13, 25, 20, 23, 10, 24, 5, 3, 4, 6, 8, 21, 11, 16, 9, 19],
+  #[18, 16, 20, 15, 22, 25, 23, 1, 26, 24, 2, 21, 4, 0, 17, 3, 27, 5, 29, 6, 28, 11, 9, 19, 14, 7, 12, 13, 8, 10],
+  #[28, 6, 25, 17, 1, 26, 14, 9, 15, 23, 22, 2, 7, 19, 0, 29, 5, 21, 3, 4, 16, 8, 24, 27, 12, 18, 20, 10, 11, 13],
+  #[23, 26, 28, 11, 27, 10, 8, 29, 12, 14, 24, 16, 5, 21, 4, 0, 3, 13, 6, 15, 22, 25, 2, 7, 17, 1, 18, 9, 19, 20],
+  #[1, 21, 15, 25, 11, 28, 7, 2, 16, 3, 26, 5, 8, 4, 23, 6, 0, 20, 9, 10, 12, 17, 29, 22, 27, 13, 24, 19, 18, 14],
+  #[25, 2, 23, 22, 24, 5, 6, 26, 10, 29, 12, 1, 17, 27, 3, 28, 4, 0, 11, 8, 7, 19, 18, 9, 13, 14, 21, 15, 20, 16],
+  #[11, 14, 17, 8, 10, 9, 26, 12, 25, 4, 20, 3, 21, 5, 28, 13, 6, 27, 0, 7, 18, 1, 19, 2, 29, 15, 16, 23, 24, 22],
+  #[4, 7, 8, 10, 18, 12, 11, 14, 3, 13, 15, 9, 19, 6, 20, 5, 24, 16, 25, 0, 29, 27, 17, 21, 28, 23, 22, 1, 2, 26],
+  #[10, 28, 1, 24, 9, 2, 27, 11, 6, 26, 4, 13, 3, 20, 5, 7, 29, 25, 8, 16, 0, 18, 14, 12, 19, 22, 15, 17, 23, 21],
+  #[12, 18, 2, 4, 8, 22, 29, 20, 1, 5, 3, 27, 6, 7, 10, 9, 13, 15, 14, 11, 24, 0, 28, 16, 21, 19, 17, 25, 26, 23],
+  #[5, 10, 18, 19, 29, 3, 1, 6, 14, 2, 7, 4, 9, 25, 12, 8, 11, 22, 16, 27, 26, 13, 0, 28, 15, 20, 23, 24, 21, 17],
+  #[7, 13, 3, 2, 16, 21, 4, 5, 23, 1, 9, 6, 14, 24, 8, 10, 15, 11, 28, 29, 17, 12, 26, 0, 20, 27, 19, 22, 25, 18],
+  #[8, 9, 14, 5, 6, 7, 16, 3, 4, 10, 11, 15, 18, 1, 19, 23, 28, 12, 22, 13, 2, 20, 21, 29, 0, 24, 25, 26, 17, 27],
+  #[19, 1, 21, 7, 2, 17, 3, 4, 5, 6, 8, 10, 11, 16, 9, 18, 12, 14, 13, 23, 27, 15, 25, 20, 22, 0, 26, 29, 28, 24],
+  #[6, 12, 9, 13, 3, 4, 5, 8, 7, 18, 16, 17, 22, 10, 2, 11, 1, 19, 24, 14, 15, 23, 20, 25, 26, 29, 0, 21, 27, 28],
+  #[2, 5, 6, 3, 4, 16, 17, 13, 9, 7, 1, 8, 10, 11, 15, 12, 14, 18, 20, 21, 19, 24, 27, 26, 23, 28, 29, 0, 22, 25],
+  #[26, 3, 4, 1, 5, 6, 2, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 28, 27, 0, 29],
+  #[3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 2, 15, 16, 17, 18, 1, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 0]
+]
+private def address (x y : V) : V := row addressTable x y
+private theorem destination : ∀ x y : V, perm (address x y) x = y := by decide +kernel
+private theorem recover_index : ∀ x i : V, address x (perm i x) = i := by decide +kernel
+private theorem latin (x y : V) : ∃! i : V, perm i x = y := by
+  refine ⟨address x y, destination x y, ?_⟩
+  intro i hi
+  rw [← hi, recover_index]
 
 /-- All 900 ordered pairs of vertices are routed uniquely by a single set of words. -/
 theorem spanning :
     (∀ v i, edge v (factors i v)) ∧ (∀ v u, edge v u → ∃! i, factors i v = u) ∧
     ∃ W : Finset (List (Fin 2)), [] ∈ W ∧ (∀ i, [i] ∈ W) ∧
       ∀ v u : V, ∃! w, w ∈ W ∧ endpoint factors w v = u := by
-  refine ⟨by decide, by decide, ?_⟩
+  have cover : ∀ v u : V, edge v u → factors 0 v = u ∨ factors 1 v = u := by decide +kernel
+  have apart : ∀ v : V, factors 0 v ≠ factors 1 v := by decide +kernel
+  refine ⟨by decide, ?_, ?_⟩
+  · intro v u h
+    rcases cover v u h with h | h
+    · refine ⟨0, h, ?_⟩
+      intro i hi
+      fin_cases i
+      · rfl
+      · exact False.elim (apart v (h.trans hi.symm))
+    · refine ⟨1, h, ?_⟩
+      intro i hi
+      fin_cases i
+      · exact False.elim (apart v (hi.trans h.symm))
+      · rfl
   apply words_of_sharp_family factors perm (fun i => by rw [full_symmetric]; trivial) latin
   · exact ⟨0, Equiv.ext ((by decide : ∀ x : V, perm 0 x = x))⟩
   · intro j
