@@ -487,9 +487,9 @@ end FaberTwoOrbits
 
 namespace FaberTwoOrbits
 
-variable {K : Type*} [Group K] [Fintype K]
+variable {K : Type*} [Group K]
 
-private theorem anchor_neighbours (E : Bool × K → Bool × K → Prop)
+private theorem anchor_neighbours [Fintype K] (E : Bool × K → Bool × K → Prop)
     (hout : ∀ v, {u | E v u}.ncard = 2) (i : Bool) :
     ∃ d : Fin 2 → Bool × K, Function.Injective d ∧
       ∀ v, E (i, 1) v ↔ ∃ r, d r = v := by
@@ -544,6 +544,7 @@ private theorem counts_to_false (E : Bool × K → Bool × K → Prop)
     have hsecond : (d i r).2 = (d i s).2 := inv_injective (congrArg Prod.snd he)
     exact Prod.ext rfl (hd i (Prod.ext hfirst hsecond))
   · rintro ⟨i, z⟩ hz
+    change E (i, z) (false, 1) at hz
     have htarget : E (i, 1) (false, z⁻¹) := by
       apply (horbit i false z⁻¹).mp
       simpa only [inv_inv] using hz
@@ -576,7 +577,7 @@ private theorem balance_targets (f : Bool → Fin 2 → Bool)
 
 /-- In the two regular orbit coordinates, a degree-two invariant edge relation
 has two equivariant permutation factors that partition its outgoing edges. -/
-theorem equivariantTwoFactors (E : Bool × K → Bool × K → Prop)
+theorem equivariantTwoFactors [Fintype K] (E : Bool × K → Bool × K → Prop)
     (hE : ∀ (k : K) v w, E (diagonalLeft k v) (diagonalLeft k w) ↔ E v w)
     (hout : ∀ v, {u | E v u}.ncard = 2)
     (hin : ∀ v, {u | E u v}.ncard = 2) :
@@ -596,14 +597,16 @@ theorem equivariantTwoFactors (E : Bool × K → Bool × K → Prop)
   have hinj (r : Fin 2) : Function.Injective (f r) := by
     rintro ⟨i, x⟩ ⟨j, y⟩ h
     have hij : i = j := by
-      have hfirst : (dest i r).1 = (dest j r).1 := congrArg Prod.fst h
+      have hfirst := congrArg (Prod.fst : Bool × K → Bool) h
+      change (dest i r).1 = (dest j r).1 at hfirst
       cases i <;> cases j
       · rfl
       · exact (hsep r hfirst).elim
       · exact (hsep r hfirst.symm).elim
       · rfl
     subst j
-    have hsecond : x * (dest i r).2 = y * (dest i r).2 := congrArg Prod.snd h
+    have hsecond := congrArg (Prod.snd : Bool × K → K) h
+    change x * (dest i r).2 = y * (dest i r).2 at hsecond
     exact Prod.ext rfl (mul_right_cancel hsecond)
   let F (r : Fin 2) : Equiv.Perm (Bool × K) :=
     Equiv.ofBijective (f r) (Finite.injective_iff_bijective.mp (hinj r))
@@ -612,8 +615,10 @@ theorem equivariantTwoFactors (E : Bool × K → Bool × K → Prop)
     intro r t h
     apply (τ i).injective
     apply hd i
-    have hfirst : (dest i r).1 = (dest i t).1 := congrArg Prod.fst h
-    have hsecond : x * (dest i r).2 = x * (dest i t).2 := congrArg Prod.snd h
+    have hfirst := congrArg (Prod.fst : Bool × K → Bool) h
+    change (dest i r).1 = (dest i t).1 at hfirst
+    have hsecond := congrArg (Prod.snd : Bool × K → K) h
+    change x * (dest i r).2 = x * (dest i t).2 at hsecond
     exact Prod.ext hfirst (mul_left_cancel hsecond)
   refine ⟨F, ?_, ?_, ?_, ?_⟩
   · intro r k
@@ -761,7 +766,9 @@ theorem sharp_of_two_orbit_chart {K : Type*} [Group K] [Fintype K]
       (connected v u)
   have free (i : Fin 2) (v : Bool × K) : F i v ≠ v := by
     intro he
-    exact loopless v (he ▸ edges v i)
+    have hv := edges v i
+    rw [he] at hv
+    exact loopless v hv
   obtain ⟨P, mem, bij, hone, hA, hB⟩ :=
     twoOrbitSharp (F 0) (F 1) (comm 0) (comm 1) trans (free 0) (free 1) distinct
   refine ⟨F, edges, cover, P, ?_, ?_, hone, hA, hB⟩

@@ -49,15 +49,15 @@ theorem regular_of_cyclic_projection {G V Q : Type*} [Group G] [MulAction G V]
   let K := Subgroup.closure generators
   have ht : t ∈ K := Subgroup.subset_closure (Set.mem_insert _ _)
   have hτ : τ ∈ K := Subgroup.subset_closure (Set.mem_insert_of_mem _ (Set.mem_singleton _))
-  have hcomm : generators.Pairwise Commute := by
-    intro a ha b hb _
+  have hcomm : ∀ a ∈ generators, ∀ b ∈ generators, a * b = b * a := by
+    intro a ha b hb
     have ha' : a = t ∨ a = τ := by simpa only [generators, Set.mem_insert_iff, Set.mem_singleton_iff] using ha
     have hb' : b = t ∨ b = τ := by simpa only [generators, Set.mem_insert_iff, Set.mem_singleton_iff] using hb
     rcases ha' with rfl | rfl <;> rcases hb' with rfl | rfl
-    · exact Commute.refl _
-    · exact commute
-    · exact commute.symm
-    · exact Commute.refl _
+    · rfl
+    · exact commute.eq
+    · exact commute.eq.symm
+    · rfl
   letI : IsMulCommutative (↥K) := Subgroup.isMulCommutative_closure hcomm
   have transitive (x y : V) : ∃ k : K, k • x = y := by
     obtain ⟨n, hn⟩ := move x y
