@@ -142,7 +142,8 @@ theorem exists_fresh_perm {D K : Type*} [Fintype D] [Group K] [Fintype K]
         have hpre : p (i, k⁻¹) = (j, 1) := by
           rw [← h, p.apply_symm_apply]
         rw [he p hp i k⁻¹] at hpre
-        apply Prod.ext (congrArg Prod.fst hpre)
+        apply Prod.ext
+        · exact congrArg Prod.fst hpre
         have hmul : k⁻¹ * (p (i, 1)).2 = 1 := congrArg Prod.snd hpre
         calc
           (p (i, 1)).2 = k * (k⁻¹ * (p (i, 1)).2) := by simp [← mul_assoc]
@@ -172,7 +173,7 @@ theorem exists_fresh_perm {D K : Type*} [Fintype D] [Group K] [Fintype K]
   let f : D × K → D × K := fun x => (σ x.1, x.2 * c x.1)
   have hf : Function.Injective f := by
     rintro ⟨i, k⟩ ⟨j, l⟩ h
-    have hij := σ.injective (congrArg Prod.fst h)
+    have hij : i = j := σ.injective (congrArg Prod.fst h)
     subst j
     exact Prod.ext rfl (mul_right_cancel (congrArg Prod.snd h))
   let p := Equiv.ofBijective f (Finite.injective_iff_bijective.mp hf)
@@ -221,12 +222,16 @@ theorem extend_perm_family {D K : Type*} [Fintype D] [Group K] [Fintype K]
         · exact hp
         · exact hQe q hq
       · intro x a ha b hb hab
-        rcases Finset.mem_insert.mp ha with rfl | ha <;>
-          rcases Finset.mem_insert.mp hb with rfl | hb
-        · rfl
-        · exact (hfresh x _ hb hab).elim
-        · exact (hfresh x _ ha hab.symm).elim
-        · exact hQd x ha hb hab
+        by_cases hap : a = p
+        · subst a
+          by_cases hbp : b = p
+          · exact hbp.symm
+          · exact (hfresh x b ((Finset.mem_insert.mp hb).resolve_left hbp) hab).elim
+        · have haq := (Finset.mem_insert.mp ha).resolve_left hap
+          by_cases hbp : b = p
+          · subst b
+            exact (hfresh x a haq hab.symm).elim
+          · exact hQd x haq ((Finset.mem_insert.mp hb).resolve_left hbp) hab
     have hle := hmax _ ((hmembers _).mpr hadd)
     rw [Finset.card_insert_of_notMem hnotin] at hle
     omega
