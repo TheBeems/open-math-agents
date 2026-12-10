@@ -35,8 +35,10 @@ theorem count_opposite_pairs (v : ℕ → ℤ) (L : ℕ)
       · intro i hi
         have hbound := (starts_spec (Finset.mem_coe.mp hi)).1
         refine Finset.mem_coe.mpr (Finset.mem_range.mpr ?_)
+        change i / 3 < (L + 1) / 3
         omega
       · intro i hi j hj heq
+        change i / 3 = j / 3 at heq
         have hi' := Finset.mem_coe.mp hi
         have hj' := Finset.mem_coe.mp hj
         rcases lt_trichotomy i j with hij | hij | hij
