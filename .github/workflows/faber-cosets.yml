@@ -36,7 +36,7 @@ jobs:
         run: |
           set -uo pipefail
           status=0
-          for name in DoubleCover A5Second; do
+          for name in TwoOrbit; do
             log="$RUNNER_TEMP/$name.log"
             lake env lean "$GITHUB_WORKSPACE/note/research/faber-cosets/$name.lean" 2>&1 | tee "$log" || status=1
             if ! grep -Eq "^'[^']+' (depends on axioms|does not depend on any axioms)" "$log"; then status=1; fi

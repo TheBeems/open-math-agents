@@ -484,5 +484,292 @@ end FaberTwoOrbits
 #print axioms FaberTwoOrbits.verticalSubdirect
 #print axioms FaberTwoOrbits.twoOrbitSharp
 
-#print axioms FaberTwoOrbits.verticalSubdirect
-#print axioms FaberTwoOrbits.twoOrbitSharp
+
+namespace FaberTwoOrbits
+
+variable {K : Type*} [Group K] [Fintype K]
+
+private theorem anchor_neighbours (E : Bool × K → Bool × K → Prop)
+    (hout : ∀ v, {u | E v u}.ncard = 2) (i : Bool) :
+    ∃ d : Fin 2 → Bool × K, Function.Injective d ∧
+      ∀ v, E (i, 1) v ↔ ∃ r, d r = v := by
+  letI : Fintype {v : Bool × K // E (i, 1) v} := Fintype.ofFinite _
+  have hcard : Fintype.card {v : Bool × K // E (i, 1) v} = 2 :=
+    (Set.fintypeCard_eq_ncard {v | E (i, 1) v}).trans (hout (i, 1))
+  let e : Fin 2 ≃ {v : Bool × K // E (i, 1) v} := (Fintype.equivFinOfCardEq hcard).symm
+  refine ⟨fun r => (e r).val, fun r s h => e.injective (Subtype.ext h), ?_⟩
+  intro v
+  constructor
+  · intro hv
+    obtain ⟨r, hr⟩ := e.surjective ⟨v, hv⟩
+    exact ⟨r, congrArg Subtype.val hr⟩
+  · rintro ⟨r, hr⟩
+    exact hr ▸ (e r).property
+
+private theorem edge_translate (E : Bool × K → Bool × K → Prop)
+    (hE : ∀ (k : K) v w, E (diagonalLeft k v) (diagonalLeft k w) ↔ E v w)
+    (i j : Bool) (x z : K) : E (i, x) (j, x * z) ↔ E (i, 1) (j, z) := by
+  have he := hE x (i, 1) (j, z)
+  change E (i, x * 1) (j, x * z) ↔ E (i, 1) (j, z) at he
+  simpa only [mul_one] using he
+
+private def labels_to_false (f : Bool → Fin 2 → Bool) : Finset (Bool × Fin 2) :=
+  Finset.univ.filter (fun z => f z.1 z.2 = false)
+
+private theorem counts_to_false (E : Bool × K → Bool × K → Prop)
+    (hE : ∀ (k : K) v w, E (diagonalLeft k v) (diagonalLeft k w) ↔ E v w)
+    (d : Bool → Fin 2 → Bool × K) (hd : ∀ i, Function.Injective (d i))
+    (hcover : ∀ i v, E (i, 1) v ↔ ∃ r, d i r = v) :
+    (labels_to_false (fun i r => (d i r).1)).card = {v | E v (false, 1)}.ncard := by
+  let D := labels_to_false (fun i r => (d i r).1)
+  have hlabel (z : Bool × Fin 2) : z ∈ D ↔ (d z.1 z.2).1 = false := by
+    simp [D, labels_to_false]
+  have horbit (i j : Bool) (z : K) :
+      E (i, z⁻¹) (j, 1) ↔ E (i, 1) (j, z) := by
+    simpa only [inv_mul_cancel] using edge_translate E hE i j z⁻¹ z
+  change D.card = _
+  rw [← Set.ncard_coe_finset D]
+  refine Set.ncard_congr (fun z _ => (z.1, (d z.1 z.2).2⁻¹)) ?_ ?_ ?_
+  · intro z hz
+    change E (z.1, (d z.1 z.2).2⁻¹) (false, 1)
+    apply (horbit z.1 false (d z.1 z.2).2).mpr
+    have hhead : d z.1 z.2 = (false, (d z.1 z.2).2) := Prod.ext ((hlabel z).mp hz) rfl
+    rw [← hhead]
+    exact (hcover z.1 _).mpr ⟨z.2, rfl⟩
+  · rintro ⟨i, r⟩ ⟨j, s⟩ hr hs he
+    have hij : i = j := congrArg Prod.fst he
+    subst j
+    have hfirst : (d i r).1 = (d i s).1 :=
+      ((hlabel (i, r)).mp hr).trans ((hlabel (i, s)).mp hs).symm
+    have hsecond : (d i r).2 = (d i s).2 := inv_injective (congrArg Prod.snd he)
+    exact Prod.ext rfl (hd i (Prod.ext hfirst hsecond))
+  · rintro ⟨i, z⟩ hz
+    have htarget : E (i, 1) (false, z⁻¹) := by
+      apply (horbit i false z⁻¹).mp
+      simpa only [inv_inv] using hz
+    obtain ⟨r, hr⟩ := (hcover i (false, z⁻¹)).mp htarget
+    refine ⟨(i, r), (hlabel (i, r)).mpr (congrArg Prod.fst hr), ?_⟩
+    change (i, (d i r).2⁻¹) = (i, z)
+    rw [hr, inv_inv]
+
+private def reorderTwo (s : Bool) : Equiv.Perm (Fin 2) :=
+  if s then Equiv.swap 0 1 else Equiv.refl _
+
+private def fourTargets (a b c d : Bool) (i : Bool) (r : Fin 2) : Bool :=
+  if i then (if r = 0 then c else d) else if r = 0 then a else b
+
+private theorem balanced_four_targets : ∀ a b c d : Bool,
+    (labels_to_false (fourTargets a b c d)).card = 2 →
+    ∃ s : Bool, ∀ r : Fin 2, fourTargets a b c d false r ≠
+      fourTargets a b c d true (reorderTwo s r) := by
+  decide +kernel
+
+private theorem balance_targets (f : Bool → Fin 2 → Bool)
+    (hf : (labels_to_false f).card = 2) :
+    ∃ s : Bool, ∀ r : Fin 2, f false r ≠ f true (reorderTwo s r) := by
+  have hrep : fourTargets (f false 0) (f false 1) (f true 0) (f true 1) = f := by
+    funext i r
+    cases i <;> fin_cases r <;> rfl
+  have h := balanced_four_targets (f false 0) (f false 1) (f true 0) (f true 1)
+  rw [hrep] at h
+  exact h hf
+
+/-- In the two regular orbit coordinates, a degree-two invariant edge relation
+has two equivariant permutation factors that partition its outgoing edges. -/
+theorem equivariantTwoFactors (E : Bool × K → Bool × K → Prop)
+    (hE : ∀ (k : K) v w, E (diagonalLeft k v) (diagonalLeft k w) ↔ E v w)
+    (hout : ∀ v, {u | E v u}.ncard = 2)
+    (hin : ∀ v, {u | E u v}.ncard = 2) :
+    ∃ F : Fin 2 → Equiv.Perm (Bool × K),
+      (∀ i k, Commute (diagonalLeft k) (F i)) ∧
+      (∀ v i, E v (F i v)) ∧ (∀ v u, E v u → ∃! i, F i v = u) ∧
+      (∀ v, F 0 v ≠ F 1 v) := by
+  classical
+  choose d hd hc using anchor_neighbours E hout
+  have hcount : (labels_to_false (fun i r => (d i r).1)).card = 2 :=
+    (counts_to_false E hE d hd hc).trans (hin (false, 1))
+  obtain ⟨s, hs⟩ := balance_targets (fun i r => (d i r).1) hcount
+  let τ (i : Bool) : Equiv.Perm (Fin 2) := if i then reorderTwo s else Equiv.refl _
+  let dest (i : Bool) (r : Fin 2) := d i (τ i r)
+  have hsep (r : Fin 2) : (dest false r).1 ≠ (dest true r).1 := hs r
+  let f (r : Fin 2) (v : Bool × K) : Bool × K := ((dest v.1 r).1, v.2 * (dest v.1 r).2)
+  have hinj (r : Fin 2) : Function.Injective (f r) := by
+    rintro ⟨i, x⟩ ⟨j, y⟩ h
+    have hij : i = j := by
+      have hfirst : (dest i r).1 = (dest j r).1 := congrArg Prod.fst h
+      cases i <;> cases j
+      · rfl
+      · exact (hsep r hfirst).elim
+      · exact (hsep r hfirst.symm).elim
+      · rfl
+    subst j
+    have hsecond : x * (dest i r).2 = y * (dest i r).2 := congrArg Prod.snd h
+    exact Prod.ext rfl (mul_right_cancel hsecond)
+  let F (r : Fin 2) : Equiv.Perm (Bool × K) :=
+    Equiv.ofBijective (f r) (Finite.injective_iff_bijective.mp (hinj r))
+  have hdisjoint (v : Bool × K) : Function.Injective (fun r : Fin 2 => F r v) := by
+    obtain ⟨i, x⟩ := v
+    intro r t h
+    apply (τ i).injective
+    apply hd i
+    have hfirst : (dest i r).1 = (dest i t).1 := congrArg Prod.fst h
+    have hsecond : x * (dest i r).2 = x * (dest i t).2 := congrArg Prod.snd h
+    exact Prod.ext hfirst (mul_left_cancel hsecond)
+  refine ⟨F, ?_, ?_, ?_, ?_⟩
+  · intro r k
+    change diagonalLeft k * F r = F r * diagonalLeft k
+    apply Equiv.ext
+    rintro ⟨i, x⟩
+    change ((dest i r).1, k * (x * (dest i r).2)) =
+      ((dest i r).1, (k * x) * (dest i r).2)
+    exact Prod.ext rfl (mul_assoc k x (dest i r).2).symm
+  · rintro ⟨i, x⟩ r
+    change E (i, x) ((dest i r).1, x * (dest i r).2)
+    apply (edge_translate E hE i (dest i r).1 x (dest i r).2).mpr
+    exact (hc i (dest i r)).mpr ⟨τ i r, rfl⟩
+  · rintro ⟨i, x⟩ ⟨j, y⟩ h
+    have horigin : E (i, 1) (j, x⁻¹ * y) :=
+      (edge_translate E hE i j x (x⁻¹ * y)).mp (by simpa only [mul_inv_cancel_left] using h)
+    obtain ⟨r, hr⟩ := (hc i (j, x⁻¹ * y)).mp horigin
+    let t := (τ i).symm r
+    have ht : dest i t = (j, x⁻¹ * y) := by
+      change d i (τ i ((τ i).symm r)) = _
+      rw [Equiv.apply_symm_apply, hr]
+    have hF : F t (i, x) = (j, y) := by
+      change ((dest i t).1, x * (dest i t).2) = (j, y)
+      rw [ht]
+      exact Prod.ext rfl (mul_inv_cancel_left x y)
+    exact ⟨t, hF, fun p hp => hdisjoint (i, x) (hp.trans hF.symm)⟩
+  · intro v h
+    have he : (0 : Fin 2) = 1 := hdisjoint v h
+    exact (by decide : (0 : Fin 2) ≠ 1) he
+
+end FaberTwoOrbits
+
+#print axioms FaberTwoOrbits.equivariantTwoFactors
+
+
+namespace FaberTransport
+
+/-- This is the conclusion of the unaligned LTS hypothesis, with the original
+vertex indexing of its family. -/
+def AdmitsSharp {V : Type*} (E : V → V → Prop) : Prop :=
+  ∃ F : Fin 2 → Equiv.Perm V,
+    (∀ v i, E v (F i v)) ∧ (∀ v u, E v u → ∃! i, F i v = u) ∧
+    ∃ P : V → Equiv.Perm V,
+      (∀ i, P i ∈ Subgroup.closure (Set.range F)) ∧
+      (∀ v u, ∃! i, P i v = u) ∧ (1 : Equiv.Perm V) ∈ Set.range P ∧
+      F 0 ∈ Set.range P ∧ F 1 ∈ Set.range P
+
+private def relabel {V X : Type*} (e : V ≃ X) : Equiv.Perm V →* Equiv.Perm X where
+  toFun p := e.symm.trans (p.trans e)
+  map_one' := by
+    apply Equiv.ext
+    intro x
+    exact e.apply_symm_apply x
+  map_mul' p q := by
+    apply Equiv.ext
+    intro x
+    change e (p (q (e.symm x))) = e (p (e.symm (e (q (e.symm x)))))
+    rw [e.symm_apply_apply]
+
+private theorem value {V X : Type*} (e : V ≃ X) (p : Equiv.Perm V) (x : X) :
+    relabel e p x = e (p (e.symm x)) := rfl
+
+/-- Transfer both factors and the indexed family to the registered vertex type. -/
+theorem transport {V X : Type*} (e : V ≃ X) (E : X → X → Prop)
+    (h : AdmitsSharp (fun v u : V => E (e v) (e u))) : AdmitsSharp E := by
+  obtain ⟨F, edges, cover, P, mem, sharp, one, zeroLetter, oneLetter⟩ := h
+  let F' := fun i => relabel e (F i)
+  let P' := fun x => relabel e (P (e.symm x))
+  have hrange (g : Equiv.Perm V) (hg : g ∈ Set.range P) :
+      relabel e g ∈ Set.range P' := by
+    obtain ⟨i, rfl⟩ := hg
+    exact ⟨e i, by simp only [P', e.symm_apply_apply]⟩
+  refine ⟨F', ?_, ?_, P', ?_, ?_, ?_, hrange _ zeroLetter, hrange _ oneLetter⟩
+  · intro x i
+    simpa only [F', value, e.apply_symm_apply] using edges (e.symm x) i
+  · intro x y hxy
+    obtain ⟨i, hi, hu⟩ := cover (e.symm x) (e.symm y) (by simpa only [e.apply_symm_apply] using hxy)
+    refine ⟨i, ?_, ?_⟩
+    · simpa only [F', value, e.apply_symm_apply] using congrArg e hi
+    · intro j hj
+      apply hu j
+      apply e.injective
+      simpa only [F', value, e.apply_symm_apply] using hj
+  · intro x
+    let M := (Subgroup.closure (Set.range F')).comap (relabel e)
+    have hle : Subgroup.closure (Set.range F) ≤ M := by
+      rw [Subgroup.closure_le]
+      rintro _ ⟨i, rfl⟩
+      exact Subgroup.subset_closure (Set.mem_range_self i : F' i ∈ Set.range F')
+    exact hle (mem (e.symm x))
+  · intro x y
+    obtain ⟨i, hi, hu⟩ := sharp (e.symm x) (e.symm y)
+    refine ⟨e i, ?_, ?_⟩
+    · simpa only [P', value, e.symm_apply_apply, e.apply_symm_apply] using congrArg e hi
+    · intro j hj
+      have he : P (e.symm j) (e.symm x) = e.symm y := by
+        apply e.injective
+        simpa only [P', value, e.apply_symm_apply] using hj
+      simpa only [e.apply_symm_apply] using congrArg e (hu (e.symm j) he)
+  · simpa only [map_one] using hrange _ one
+
+/-- Strong connectivity becomes transitivity of the factor group. -/
+theorem reachable_in_closure {V : Type*} (E : V → V → Prop) (F : Fin 2 → Equiv.Perm V)
+    (cover : ∀ v w, E v w → ∃ i, F i v = w)
+    {v w : V} (path : Relation.ReflTransGen E v w) :
+    ∃ p ∈ Subgroup.closure (Set.range F), p v = w := by
+  induction path with
+  | refl => exact ⟨1, Subgroup.one_mem _, rfl⟩
+  | tail hxy hstep ih =>
+    obtain ⟨p, hp, hx⟩ := ih
+    obtain ⟨i, hi⟩ := cover _ _ hstep
+    exact ⟨F i * p, Subgroup.mul_mem _ (Subgroup.subset_closure (Set.mem_range_self i)) hp,
+      (congrArg (F i) hx).trans hi⟩
+
+end FaberTransport
+
+#print axioms FaberTransport.transport
+#print axioms FaberTransport.reachable_in_closure
+
+
+namespace FaberTwoOrbits
+
+/-- Every connected loopless digraph of degree two on two copies of a regular
+group, invariant under the simultaneous left action, has the full registered
+sharp-family conclusion. Both factors are constructed from the graph. -/
+theorem sharp_of_two_orbit_chart {K : Type*} [Group K] [Fintype K]
+    (E : Bool × K → Bool × K → Prop)
+    (invariant : ∀ (k : K) v w, E (diagonalLeft k v) (diagonalLeft k w) ↔ E v w)
+    (hout : ∀ v, {u | E v u}.ncard = 2) (hin : ∀ v, {u | E u v}.ncard = 2)
+    (loopless : ∀ v, ¬ E v v) (connected : ∀ v u, Relation.ReflTransGen E v u) :
+    FaberTransport.AdmitsSharp E := by
+  obtain ⟨F, comm, edges, cover, distinct⟩ := equivariantTwoFactors E invariant hout hin
+  have hr : Set.range F = ({F 0, F 1} : Set _) := by
+    ext p
+    constructor
+    · rintro ⟨i, rfl⟩
+      fin_cases i <;> simp
+    · rintro (rfl | h)
+      · exact ⟨0, rfl⟩
+      · exact ⟨1, (Set.mem_singleton_iff.mp h).symm⟩
+  have trans : ∀ v u, ∃ g ∈ Subgroup.closure ({F 0, F 1} : Set _), g v = u := by
+    rw [← hr]
+    intro v u
+    exact FaberTransport.reachable_in_closure E F (fun a b hab => (cover a b hab).exists)
+      (connected v u)
+  have free (i : Fin 2) (v : Bool × K) : F i v ≠ v := by
+    intro he
+    exact loopless v (he ▸ edges v i)
+  obtain ⟨P, mem, bij, hone, hA, hB⟩ :=
+    twoOrbitSharp (F 0) (F 1) (comm 0) (comm 1) trans (free 0) (free 1) distinct
+  refine ⟨F, edges, cover, P, ?_, ?_, hone, hA, hB⟩
+  · simpa only [hr] using mem
+  · intro v u
+    obtain ⟨i, hi⟩ := (bij v).surjective u
+    exact ⟨i, hi, fun j hj => (bij v).injective (hj.trans hi.symm)⟩
+
+end FaberTwoOrbits
+
+#print axioms FaberTwoOrbits.sharp_of_two_orbit_chart
