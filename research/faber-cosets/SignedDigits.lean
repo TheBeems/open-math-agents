@@ -215,10 +215,10 @@ private theorem shifted_signed_digit_bijective {A : Type*} [AddCommGroup A] [Fin
       invFun := fun p => (p.1 - p.2.val • shift, p.2)
       left_inv := by
         rintro ⟨h, k⟩
-        simp
+        simp <;> rfl
       right_inv := by
         rintro ⟨h, k⟩
-        simp }
+        simp <;> rfl }
   let eval : B → A := fun p => (p.1 : A) + p.2.val • signed negative d
   have heq : (fun p : B => (p.1 : A) + p.2.val • (signed negative d + (shift : A))) =
       eval ∘ shear := by
@@ -259,7 +259,7 @@ theorem shifted_chain_equiv {A : Type*} [AddCommGroup A] [Finite A]
     change (e p : A) + k.val • (((signed (negative j) (d j) : chain (j + 1)) : A) + (a : A)) =
       evalDigits (chainRadix chain d) (fun h : chain 0 => (h : A)) terms j p + k.val • terms j
     rw [he, ha]
-    cases hs : negative j <;> simp [signed, hs]
+    cases negative j <;> simp [signed]
 
 private theorem eval_zero_digits {C B : Type*} [AddMonoid B] (radix : ℕ → ℕ)
     (base : C) (terms : ℕ → B) (hpos : ∀ j, 0 < radix j) (n : ℕ) :
@@ -318,8 +318,8 @@ theorem voltage_representatives {I A : Type*} [AddCommGroup A] [Finite A]
     obtain ⟨e, he⟩ := shifted_chain_equiv chain d (negative i) terms n hle hgen (hterm i)
     have hstart (h : chain 0) : f (0 : S) = (h : A) := by
       rw [map_zero]
-      have hzero := h.property
-      rw [hbase] at hzero
+      have hzero : h.val ∈ (⊥ : AddSubgroup A) :=
+        Eq.mp (congrArg (fun K : AddSubgroup A => h.val ∈ K) hbase) h.property
       exact (AddSubgroup.mem_bot.mp hzero).symm
     have hEval (p : DigitTuples r (chain 0) n) :
         (θ i).symm ((σ p : I → A) i) = (e p : A) := by
@@ -330,18 +330,22 @@ theorem voltage_representatives {I A : Type*} [AddCommGroup A] [Finite A]
     · intro p q hpq
       apply e.injective
       apply Subtype.ext
-      rw [← hEval, ← hEval, hpq]
+      exact (hEval p).symm.trans ((congrArg (θ i).symm hpq).trans (hEval q))
     · intro a
       have ha : (θ i).symm a ∈ chain n := by rw [hend]; trivial
       let x : chain n := ⟨(θ i).symm a, ha⟩
       refine ⟨e.symm x, (θ i).symm.injective ?_⟩
       rw [hEval, e.apply_symm_apply]
-      rfl
   · let p₀ := mkDigits r (0 : chain 0) (fun j => ⟨0, hpos j⟩) n
     let p₁ := mkDigits r (0 : chain 0) (firstDigits r hpos hunit) n
     refine ⟨p₀, p₁, eval_zero_digits r (0 : chain 0) g hpos n, ?_⟩
-    obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hn)
-    simpa [σ, p₁, hm] using eval_first_digits r (0 : chain 0) g hpos hunit m
+    have evalUnit (m : ℕ) (positive : 0 < m) :
+        evalDigits r (fun _ => 0) g m
+          (mkDigits r (0 : chain 0) (firstDigits r hpos hunit) m) = g 0 := by
+      cases m with
+      | zero => omega
+      | succ k => exact eval_first_digits r (0 : chain 0) g hpos hunit k
+    exact evalUnit n hn
 
 end FaberSignedDigits
 
