@@ -29,3 +29,7 @@ Run `node descent.mjs` to reproduce both point counts and the independent exhaus
 Write a=s t² with squarefree s>0 and t>0. Then a legal successor of (a,−a) has precisely the form c=s k(t−k) for some integer k. Indeed if d²=a(a−4c), prime valuations give st|d. Writing d=stu yields 4c=s(t²−u²). Since 4 does not divide s, t and u have the same parity. Set k=(t−u)/2. Conversely the discriminant for c=s k(t−k) is (st(t−2k))². Negating the entries gives the corresponding rule for a negative first entry.
 
 For squarefree a>0, each successor is −a j(j+1), and reversal gives a predecessor a k(k+1). For a>N/2 the only possible neighbour on either side of the pair inside [−N,N] is zero. In an injective permutation with N≥3 at most one such squarefree magnitude can form an opposite pair, at an end next to zero. For N/6<a≤N/2, if both neighbours exist and are nonzero, the window is forced to be (2a,a,−a,−2a), up to a global change of sign.
+
+## Proof files and scope
+
+The Lean files cover the reduction to a rational point, the conditional four-term obstruction, the cube-bridge identities, the counting argument and the unconditional squarefree successor criterion. The rational-point computation is justified by the descent above. The separate analysis of positive affine paths classifies two slopes with an integer ratio. [Window lemmas](./Window.lean) · [Counting lemma](./Packing.lean) · [Successor criterion](./Neighbour.lean) · [Two-slope proof](./two-slopes.md)

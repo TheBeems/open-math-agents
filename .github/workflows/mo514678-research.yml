@@ -34,12 +34,12 @@ jobs:
             if "$HOME/.elan/bin/lake" exe cache get; then exit 0; fi
           done
           exit 1
-      - name: Check both source files and their axiom reports
+      - name: Check the three source files and their axiom reports
         working-directory: fc
         run: |
           set -uo pipefail
           status=0
-          for name in Window Neighbour; do
+          for name in Window Neighbour Packing; do
             log="$RUNNER_TEMP/$name.log"
             lake env lean "$GITHUB_WORKSPACE/note/research/mo514678/$name.lean" 2>&1 | tee "$log" || status=1
             if ! grep -Eq "^'[^']+' (depends on axioms|does not depend on any axioms)" "$log"; then status=1; fi
