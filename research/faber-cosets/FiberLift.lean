@@ -66,3 +66,107 @@ theorem lift_translations {V I M : Type*} [AddGroup M] {d : ℕ} (hd : 2 ≤ d)
 
 end FaberLayers
 #print axioms FaberLayers.lift_translations
+
+
+namespace FaberLayers
+
+variable {d : ℕ} {N : Type*} [AddCommGroup N]
+
+def vertical (f : ZMod d → N) : Equiv.Perm (ZMod d × N) where
+  toFun := fun p => (p.1, p.2 + f p.1)
+  invFun := fun p => (p.1, p.2 - f p.1)
+  left_inv := by rintro ⟨i,x⟩; simp
+  right_inv := by rintro ⟨i,x⟩; simp
+
+def step (w : ZMod d → N) : Equiv.Perm (ZMod d × N) where
+  toFun := fun p => (p.1+1, p.2+w p.1)
+  invFun := fun p => (p.1-1, p.2-w (p.1-1))
+  left_inv := by rintro ⟨i,x⟩; simp
+  right_inv := by rintro ⟨i,x⟩; simp
+
+private theorem vertical_zero : vertical (0 : ZMod d → N) = 1 := by
+  ext p
+  rcases p with ⟨i,x⟩
+  simp [vertical]
+
+private theorem vertical_add (f g : ZMod d → N) :
+    vertical (f+g) = vertical f * vertical g := by
+  apply Equiv.ext
+  rintro ⟨i,x⟩
+  change (i, x+(f i+g i)) = (i,(x+g i)+f i)
+  apply congrArg (Prod.mk i)
+  abel
+
+private theorem vertical_neg (f : ZMod d → N) :
+    vertical (-f) = (vertical f)⁻¹ := by
+  apply Equiv.ext
+  rintro ⟨i,x⟩
+  change (i,x + -f i) = (i,x - f i)
+  rw [sub_eq_add_neg]
+
+/-- All vertical translations that are words in the two matching factors. -/
+def translations (F : Fin 2 → Equiv.Perm (ZMod d × N)) : AddSubgroup (ZMod d → N) where
+  carrier := {f | vertical f ∈ Subgroup.closure (Set.range F)}
+  zero_mem' := by rw [vertical_zero]; exact Subgroup.one_mem _
+  add_mem' := by intro f g hf hg; exact vertical_add f g ▸ (Subgroup.closure (Set.range F)).mul_mem hf hg
+  neg_mem' := by intro f hf; exact vertical_neg f ▸ (Subgroup.closure (Set.range F)).inv_mem hf
+
+private theorem conjugate_step (w f : ZMod d → N) :
+    (step w)⁻¹ * vertical f * step w = vertical (fun i => f (i+1)) := by
+  apply Equiv.ext
+  rintro ⟨i,x⟩
+  change ((i+1)-1, ((x+w i)+f (i+1))-w ((i+1)-1)) = (i,x+f (i+1))
+  rw [add_sub_cancel_right]
+  apply congrArg (Prod.mk i)
+  abel
+
+theorem conjugate_step_pow (w f : ZMod d → N) (j : ℕ) :
+    ((step w)^j)⁻¹ * vertical f * (step w)^j = vertical (fun i => f (i+j)) := by
+  induction j with
+  | zero => simp
+  | succ j ih =>
+    rw [pow_succ, mul_inv_rev]
+    calc
+      _ = (step w)⁻¹ * (((step w)^j)⁻¹ * vertical f * (step w)^j) * step w := by group
+      _ = _ := by
+        rw [ih, conjugate_step]
+        apply congrArg vertical
+        funext i
+        congr 1
+        push_cast
+        abel
+
+/-- All cyclic shifts of the voltage difference belong to the vertical subgroup. -/
+theorem shifted_voltage_mem {F : Fin 2 → Equiv.Perm (ZMod d × N)}
+    (w δ : ZMod d → N) (hA : F 0 = step w) (hB : F 1 = step w * vertical δ) (j : ℕ) :
+    (fun i => δ (i+j)) ∈ translations F := by
+  let G := Subgroup.closure (Set.range F)
+  have ha : step w ∈ G := hA ▸ Subgroup.subset_closure (Set.mem_range_self 0)
+  have hb : step w * vertical δ ∈ G := hB ▸ Subgroup.subset_closure (Set.mem_range_self 1)
+  have hv : vertical δ ∈ G := by simpa only [inv_mul_cancel_left] using G.mul_mem (G.inv_mem ha) hb
+  change vertical _ ∈ G
+  rw [← conjugate_step_pow]
+  exact G.mul_mem (G.mul_mem (G.inv_mem (G.pow_mem ha j)) hv) (G.pow_mem ha j)
+
+/-- It suffices to find simultaneous representatives for all the fiber
+translations, using voltages in the generated additive subgroup. -/
+theorem sharp_of_voltage_representatives {I : Type*} (hd : 2 ≤ d)
+    (F : Fin 2 → Equiv.Perm (ZMod d × N)) (w δ : ZMod d → N)
+    (hA : F 0 = step w) (hB : F 1 = step w * vertical δ)
+    (σ : I → translations F) (hσ : ∀ i, Function.Bijective (fun j => (σ j).val i))
+    (j₀ j₁ : I) (h₀ : (σ j₀).val = 0) (h₁ : (σ j₁).val = δ) :
+    ∃ P : ZMod d × I → Equiv.Perm (ZMod d × N), (∀ i, P i ∈ Subgroup.closure (Set.range F)) ∧
+      (∀ v u, ∃! i, P i v = u) ∧ (1 : Equiv.Perm (ZMod d × N)) ∈ Set.range P ∧
+      F 0 ∈ Set.range P ∧ F 1 ∈ Set.range P := by
+  apply lift_translations hd F (Equiv.refl _) (fun j => vertical (σ j).val)
+    (fun i j => (σ j).val i) hσ (fun _ _ => rfl) _ (fun j => (σ j).property) j₀ j₁
+  · intro v
+    rw [hA]
+    rfl
+  · rw [h₀, vertical_zero]
+  · rw [h₁,hA,hB,inv_mul_cancel_left]
+
+end FaberLayers
+
+#print axioms FaberLayers.shifted_voltage_mem
+#print axioms FaberLayers.sharp_of_voltage_representatives
