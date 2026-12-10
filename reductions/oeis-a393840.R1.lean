@@ -18,8 +18,9 @@ second conjecture, any later Fermat number with at most four factors forces
 a drop. Five factors can avoid such a drop only in a squarefree pattern with
 four minimum primes. At index thirteen three known primes exceed the minimum
 valuation. Monotonicity would require at least three distinct prime divisors
-of the 2391-digit cofactor after removing the four published factors.
-The remaining cases are H1–H3.
+of the 2391-digit cofactor after removing the four published factors. In fact
+it would have at least four different primes of valuation 15 or three of
+valuation 16. The inequality holds through index thirteen. The remaining cases are H1–H3.
 Factor data: http://www.prothsearch.com/fermat.html
 
 Lean formalization: @TheBeems. Additional reuse credit appears below.
@@ -863,6 +864,41 @@ theorem min_factor_cofactor_bound (n d p : ℕ) (hdvd : d ∣ Nat.fermatNumber n
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 1500000 in
+private theorem thirteen_known_product_dvd :
+    (2710954639361 * 2663848877152141313 * 3603109844542291969 *
+      319546020820551643220672513 : ℕ) ∣ Nat.fermatNumber 13 :=
+  Nat.dvd_iff_mod_eq_zero.mpr (by decide +kernel)
+
+private theorem thirteen_known_factor_valuation {p : ℕ}
+    (hp : p ∈ (2710954639361 * 2663848877152141313 * 3603109844542291969 *
+      319546020820551643220672513 : ℕ).primeFactors) :
+    (padicValNat 2 (p - 1) = 16 ∧ p = 2710954639361) ∨
+      padicValNat 2 (p - 1) = 17 ∨ padicValNat 2 (p - 1) = 19 := by
+  have h1 := thirteen_prime_2710954639361
+  have h2 := thirteen_prime_2663848877152141313
+  have h3 := thirteen_prime_3603109844542291969
+  have h4 := thirteen_prime_319546020820551643220672513
+  rw [Nat.primeFactors_mul (mul_ne_zero (mul_ne_zero h1.ne_zero h2.ne_zero) h3.ne_zero)
+    h4.ne_zero, Nat.primeFactors_mul (mul_ne_zero h1.ne_zero h2.ne_zero) h3.ne_zero,
+    Nat.primeFactors_mul h1.ne_zero h2.ne_zero, h1.primeFactors, h2.primeFactors,
+    h3.primeFactors, h4.primeFactors] at hp
+  simp only [Finset.mem_union, Finset.mem_singleton] at hp
+  rcases hp with ((rfl | rfl) | rfl) | rfl
+  · exact Or.inl ⟨twelve_exact_valuation (by decide) (by decide) (by decide), rfl⟩
+  · exact Or.inr (Or.inl (twelve_exact_valuation (by decide) (by decide) (by decide)))
+  · exact Or.inr (Or.inr (twelve_exact_valuation (by decide) (by decide) (by decide)))
+  · exact Or.inr (Or.inr (twelve_exact_valuation (by decide) (by decide) (by decide)))
+
+private theorem thirteen_known_factor_of_minimal {p : ℕ}
+    (hp : p ∈ (2710954639361 * 2663848877152141313 * 3603109844542291969 *
+      319546020820551643220672513 : ℕ).primeFactors)
+    (hval : padicValNat 2 (p - 1) = A228845 13) : p = 2710954639361 := by
+  have hbound := thirteen_min_le
+  rcases thirteen_known_factor_valuation hp with ⟨_, h⟩ | h | h
+  · exact h
+  · omega
+  · omega
+
 /-- The four published factors of F₁₃ contribute at most one minimum-valuation prime.
 Factor values: https://www.fermatsearch.org/factors/faclist.php -/
 theorem thirteen_a_le_cofactor_add_one :
@@ -871,35 +907,8 @@ theorem thirteen_a_le_cofactor_add_one :
         319546020820551643220672513)).primeFactors.card + 1 := by
   let d : ℕ := 2710954639361 * 2663848877152141313 * 3603109844542291969 *
     319546020820551643220672513
-  have hdvd : d ∣ Nat.fermatNumber 13 :=
-    Nat.dvd_iff_mod_eq_zero.mpr (by decide +kernel)
-  have hp := thirteen_prime_2710954639361
-  have hq := thirteen_prime_2663848877152141313
-  have hr := thirteen_prime_3603109844542291969
-  have hs := thirteen_prime_319546020820551643220672513
-  have hsupport : d.primeFactors =
-      ({2710954639361} : Finset ℕ) ∪ {2663848877152141313} ∪
-        {3603109844542291969} ∪ {319546020820551643220672513} := by
-    dsimp only [d]
-    rw [Nat.primeFactors_mul (mul_ne_zero (mul_ne_zero hp.ne_zero hq.ne_zero) hr.ne_zero)
-      hs.ne_zero, Nat.primeFactors_mul (mul_ne_zero hp.ne_zero hq.ne_zero) hr.ne_zero,
-      Nat.primeFactors_mul hp.ne_zero hq.ne_zero, hp.primeFactors, hq.primeFactors,
-      hr.primeFactors, hs.primeFactors]
-  have hqVal : padicValNat 2 (2663848877152141313 - 1) = 17 := by decide +kernel
-  have hrVal : padicValNat 2 (3603109844542291969 - 1) = 19 := by decide +kernel
-  have hsVal : padicValNat 2 (319546020820551643220672513 - 1) = 19 := by decide +kernel
-  have hbound := thirteen_min_le
-  have honly : ∀ q ∈ d.primeFactors, padicValNat 2 (q - 1) = A228845 13 →
-      q = 2710954639361 := by
-    intro q hmem hmin
-    rw [hsupport] at hmem
-    simp only [Finset.mem_union, Finset.mem_singleton] at hmem
-    rcases hmem with ((rfl | rfl) | rfl) | rfl
-    · rfl
-    · omega
-    · omega
-    · omega
-  have h := min_factor_cofactor_bound 13 d 2710954639361 hdvd honly
+  have h := min_factor_cofactor_bound 13 d 2710954639361 thirteen_known_product_dvd
+    (fun _ hp hval => thirteen_known_factor_of_minimal hp hval)
   have hcard := Finset.card_le_card (Finset.filter_subset
     (fun q => padicValNat 2 (q - 1) = A228845 13) (Nat.fermatNumber 13 / d).primeFactors)
   exact h.trans (Nat.add_le_add_right hcard 1)
@@ -923,38 +932,541 @@ theorem not_monotone_of_thirteen_cofactor_card_le_two
   have h := thirteen_cofactor_under_monotone hmono
   omega
 
+theorem thirteen_minimum_valuation_cases : A228845 13 = 15 ∨ A228845 13 = 16 := by
+  obtain ⟨p, hp, hmin⟩ := min_val_attained 13
+  have hprime := Nat.prime_of_mem_primeFactors hp
+  obtain ⟨k, hk⟩ := Nat.fermat_primeFactors_one_lt 13 p (by decide) hprime
+    (Nat.dvd_of_mem_primeFactors hp)
+  have hp₁ := hprime.one_lt
+  have hdvd : 2 ^ 15 ∣ p - 1 := by
+    refine ⟨k, ?_⟩
+    change p = k * 32768 + 1 at hk
+    change p - 1 = 32768 * k
+    omega
+  have hlo := (valuationTwo_dvd_iff (show p - 1 ≠ 0 by omega)).mp hdvd
+  have hhi := thirteen_min_le
+  omega
+
+/-- Monotonicity forces the F₁₃ cofactor to supply four different primes of
+valuation 15, or three different primes of valuation 16. -/
+theorem thirteen_cofactor_profile (hmono : Monotone a) :
+    let C := Nat.fermatNumber 13 /
+      (2710954639361 * 2663848877152141313 * 3603109844542291969 *
+        319546020820551643220672513)
+    (4 ≤ (C.primeFactors.filter (fun p => padicValNat 2 (p - 1) = 15)).card) ∨
+      (3 ≤ (C.primeFactors.filter (fun p => padicValNat 2 (p - 1) = 16)).card) := by
+  let d : ℕ := 2710954639361 * 2663848877152141313 * 3603109844542291969 *
+    319546020820551643220672513
+  let C := Nat.fermatNumber 13 / d
+  change (4 ≤ (C.primeFactors.filter (fun p => padicValNat 2 (p - 1) = 15)).card) ∨
+    (3 ≤ (C.primeFactors.filter (fun p => padicValNat 2 (p - 1) = 16)).card)
+  have ha : 4 ≤ a 13 := twelve_at_least_four_minimal.trans (hmono (by decide))
+  rcases thirteen_minimum_valuation_cases with h15 | h16
+  · left
+    have hno : d.primeFactors.filter (fun p => padicValNat 2 (p - 1) = 15) = ∅ := by
+      apply Finset.filter_eq_empty_iff.mpr
+      intro p hp hval
+      rcases thirteen_known_factor_valuation hp with ⟨h, _⟩ | h | h <;> omega
+    have hbound := min_factor_cofactor_card_bound 13 d thirteen_known_product_dvd
+    rw [h15, hno, Finset.card_empty, zero_add] at hbound
+    exact ha.trans hbound
+  · right
+    have hbound := min_factor_cofactor_bound 13 d 2710954639361 thirteen_known_product_dvd
+      (fun _ hp hval => thirteen_known_factor_of_minimal hp hval)
+    rw [h16] at hbound
+    change 3 ≤ ((Nat.fermatNumber 13 / d).primeFactors.filter
+      (fun p => padicValNat 2 (p - 1) = 16)).card
+    omega
+
+-- The certificate data below reuse the factorisations of p - 1 and Lucas bases
+-- from the linked proofs. These certificates are checked using thirteen_pratt.
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/da5ae3526968841b473df86eb083fc3fa60c1684/proofs/Erdos1052.erdos_1052.R1.H2.R1.H2.R1.H1.R1.H1.R1.H1.R1.H3.R2.H2.R1.H1.R1.H1.lean#L117-L282 (via LTS Wiki)
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/da5ae3526968841b473df86eb083fc3fa60c1684/proofs/Erdos1052.erdos_1052.R1.H2.R1.H2.R1.H1.R1.H1.R3.H3.R1.H1.lean#L98-L124 (via LTS Wiki)
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/da5ae3526968841b473df86eb083fc3fa60c1684/proofs/Erdos1052.erdos_1052.R1.H2.R1.H2.R1.H1.R1.H1.R1.H1.R1.H3.R3.H1.R1.H1.lean#L92-L356 (via LTS Wiki)
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/da5ae3526968841b473df86eb083fc3fa60c1684/reductions/Erdos1052.erdos_1052.R1.H2.R1.H2.R1.H1.R1.H1.R1.H1.R1.H3.R1.H3.R2.lean#L23-L546 (via LTS Wiki)
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/da5ae3526968841b473df86eb083fc3fa60c1684/reductions/Erdos1052.erdos_1052.R1.H2.R1.H2.R1.H1.R1.H3.R1.H1.R1.lean#L608-L656 (via LTS Wiki)
+
+private theorem early_prime_6700417 : Nat.Prime 6700417 :=
+  thirteen_pratt _ 5
+    [(⟨2, Nat.prime_two⟩, 7), (⟨3, by norm_num1⟩, 1), (⟨17449, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_274177 : Nat.Prime 274177 :=
+  thirteen_pratt _ 5
+    [(⟨2, Nat.prime_two⟩, 8), (⟨3, by norm_num1⟩, 2), (⟨7, by norm_num1⟩, 1),
+      (⟨17, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_166571 : Nat.Prime 166571 :=
+  thirteen_pratt _ 2
+    [(⟨2, Nat.prime_two⟩, 1), (⟨5, by norm_num1⟩, 1), (⟨16657, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_2998279 : Nat.Prime 2998279 :=
+  thirteen_pratt _ 3
+    [(⟨2, Nat.prime_two⟩, 1), (⟨3, by norm_num1⟩, 2), (⟨166571, early_prime_166571⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_67280421310721 : Nat.Prime 67280421310721 :=
+  thirteen_pratt _ 3
+    [(⟨2, Nat.prime_two⟩, 8), (⟨5, by norm_num1⟩, 1), (⟨47, by norm_num1⟩, 1),
+      (⟨373, by norm_num1⟩, 1), (⟨2998279, early_prime_2998279⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_1896229 : Nat.Prime 1896229 :=
+  thirteen_pratt _ 2
+    [(⟨2, Nat.prime_two⟩, 2), (⟨3, by norm_num1⟩, 2), (⟨52673, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_18533742247 : Nat.Prime 18533742247 :=
+  thirteen_pratt _ 6
+    [(⟨2, Nat.prime_two⟩, 1), (⟨3, by norm_num1⟩, 3), (⟨181, by norm_num1⟩, 1),
+      (⟨1896229, early_prime_1896229⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_116503103764643 : Nat.Prime 116503103764643 :=
+  thirteen_pratt _ 2
+    [(⟨2, Nat.prime_two⟩, 1), (⟨7, by norm_num1⟩, 1), (⟨449, by norm_num1⟩, 1),
+      (⟨18533742247, early_prime_18533742247⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_59649589127497217 : Nat.Prime 59649589127497217 :=
+  thirteen_pratt _ 3
+    [(⟨2, Nat.prime_two⟩, 9), (⟨116503103764643, early_prime_116503103764643⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_6939437 : Nat.Prime 6939437 :=
+  thirteen_pratt _ 2
+    [(⟨2, Nat.prime_two⟩, 2), (⟨7, by norm_num1⟩, 1), (⟨139, by norm_num1⟩, 1),
+      (⟨1783, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_55515497 : Nat.Prime 55515497 :=
+  thirteen_pratt _ 3
+    [(⟨2, Nat.prime_two⟩, 3), (⟨6939437, early_prime_6939437⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_733803839347 : Nat.Prime 733803839347 :=
+  thirteen_pratt _ 2
+    [(⟨2, Nat.prime_two⟩, 1), (⟨3, by norm_num1⟩, 1), (⟨2203, by norm_num1⟩, 1),
+      (⟨55515497, early_prime_55515497⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_5704689200685129054721 : Nat.Prime 5704689200685129054721 :=
+  thirteen_pratt _ 21
+    [(⟨2, Nat.prime_two⟩, 9), (⟨3, by norm_num1⟩, 5), (⟨5, by norm_num1⟩, 1),
+      (⟨12497, by norm_num1⟩, 1), (⟨733803839347, early_prime_733803839347⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_3853149761 : Nat.Prime 3853149761 :=
+  thirteen_pratt _ 6
+    [(⟨2, Nat.prime_two⟩, 6), (⟨5, by norm_num1⟩, 1), (⟨719, by norm_num1⟩, 1),
+      (⟨16747, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_1238926361552897 : Nat.Prime 1238926361552897 :=
+  thirteen_pratt _ 3
+    [(⟨2, Nat.prime_two⟩, 11), (⟨157, by norm_num1⟩, 1), (⟨3853149761, early_prime_3853149761⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_876769 : Nat.Prime 876769 :=
+  thirteen_pratt _ 7
+    [(⟨2, Nat.prime_two⟩, 5), (⟨3, by norm_num1⟩, 1), (⟨9133, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_31618624099079 : Nat.Prime 31618624099079 :=
+  thirteen_pratt _ 17
+    [(⟨2, Nat.prime_two⟩, 1), (⟨1789, by norm_num1⟩, 1), (⟨10079, by norm_num1⟩, 1),
+      (⟨876769, early_prime_876769⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_10608557 : Nat.Prime 10608557 :=
+  thirteen_pratt _ 2
+    [(⟨2, Nat.prime_two⟩, 2), (⟨7, by norm_num1⟩, 1), (⟨223, by norm_num1⟩, 1),
+      (⟨1699, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_100297 : Nat.Prime 100297 :=
+  thirteen_pratt _ 13
+    [(⟨2, Nat.prime_two⟩, 3), (⟨3, by norm_num1⟩, 2), (⟨7, by norm_num1⟩, 1),
+      (⟨199, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_1604753 : Nat.Prime 1604753 :=
+  thirteen_pratt _ 3
+    [(⟨2, Nat.prime_two⟩, 4), (⟨100297, early_prime_100297⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_41723579 : Nat.Prime 41723579 :=
+  thirteen_pratt _ 2
+    [(⟨2, Nat.prime_two⟩, 1), (⟨13, by norm_num1⟩, 1), (⟨1604753, early_prime_1604753⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_83447159 : Nat.Prime 83447159 :=
+  thirteen_pratt _ 11
+    [(⟨2, Nat.prime_two⟩, 1), (⟨41723579, early_prime_41723579⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_25353082741699 : Nat.Prime 25353082741699 :=
+  thirteen_pratt _ 2
+    [(⟨2, Nat.prime_two⟩, 1), (⟨3, by norm_num1⟩, 2), (⟨16879, by norm_num1⟩, 1),
+      (⟨83447159, early_prime_83447159⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_10948139 : Nat.Prime 10948139 :=
+  thirteen_pratt _ 2
+    [(⟨2, Nat.prime_two⟩, 1), (⟨23, by norm_num1⟩, 1), (⟨29, by norm_num1⟩, 2),
+      (⟨283, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_6130957841 : Nat.Prime 6130957841 :=
+  thirteen_pratt _ 3
+    [(⟨2, Nat.prime_two⟩, 4), (⟨5, by norm_num1⟩, 1), (⟨7, by norm_num1⟩, 1),
+      (⟨10948139, early_prime_10948139⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_220714482277 : Nat.Prime 220714482277 :=
+  thirteen_pratt _ 5
+    [(⟨2, Nat.prime_two⟩, 2), (⟨3, by norm_num1⟩, 2), (⟨6130957841, early_prime_6130957841⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_9243081088796207 : Nat.Prime 9243081088796207 :=
+  thirteen_pratt _ 5
+    [(⟨2, Nat.prime_two⟩, 1), (⟨20939, by norm_num1⟩, 1),
+      (⟨220714482277, early_prime_220714482277⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 1500000 in
+private theorem early_prime_1057372046781162536274034354686893329625329 : Nat.Prime 1057372046781162536274034354686893329625329 :=
+  thirteen_pratt _ 11
+    [(⟨2, Nat.prime_two⟩, 4), (⟨3, by norm_num1⟩, 1), (⟨8861, by norm_num1⟩, 1),
+      (⟨10608557, early_prime_10608557⟩, 1), (⟨25353082741699, early_prime_25353082741699⟩, 1),
+      (⟨9243081088796207, early_prime_9243081088796207⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 1500000 in
+private theorem early_prime_F8large : Nat.Prime 93461639715357977769163558199606896584051237541638188580280321 :=
+  thirteen_pratt _ 43
+    [(⟨2, Nat.prime_two⟩, 11), (⟨3, by norm_num1⟩, 1), (⟨5, by norm_num1⟩, 1),
+      (⟨7, by norm_num1⟩, 1), (⟨13, by norm_num1⟩, 1),
+      (⟨31618624099079, early_prime_31618624099079⟩, 1),
+      (⟨1057372046781162536274034354686893329625329, early_prime_1057372046781162536274034354686893329625329⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_2424833 : Nat.Prime 2424833 :=
+  thirteen_pratt _ 3
+    [(⟨2, Nat.prime_two⟩, 16), (⟨37, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_82488781 : Nat.Prime 82488781 :=
+  thirteen_pratt _ 2
+    [(⟨2, Nat.prime_two⟩, 2), (⟨3, by norm_num1⟩, 5), (⟨5, by norm_num1⟩, 1),
+      (⟨11, by norm_num1⟩, 1), (⟨1543, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_45177623 : Nat.Prime 45177623 :=
+  thirteen_pratt _ 5
+    [(⟨2, Nat.prime_two⟩, 1), (⟨7, by norm_num1⟩, 1), (⟨47, by norm_num1⟩, 1),
+      (⟨68659, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_1084262953 : Nat.Prime 1084262953 :=
+  thirteen_pratt _ 5
+    [(⟨2, Nat.prime_two⟩, 3), (⟨3, by norm_num1⟩, 1), (⟨45177623, early_prime_45177623⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_1143290228161321 : Nat.Prime 1143290228161321 :=
+  thirteen_pratt _ 26
+    [(⟨2, Nat.prime_two⟩, 3), (⟨3, by norm_num1⟩, 2), (⟨5, by norm_num1⟩, 1),
+      (⟨29, by norm_num1⟩, 1), (⟨101, by norm_num1⟩, 1), (⟨1084262953, early_prime_1084262953⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_594163 : Nat.Prime 594163 :=
+  thirteen_pratt _ 2
+    [(⟨2, Nat.prime_two⟩, 1), (⟨3, by norm_num1⟩, 3), (⟨11003, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_212923 : Nat.Prime 212923 :=
+  thirteen_pratt _ 3
+    [(⟨2, Nat.prime_two⟩, 1), (⟨3, by norm_num1⟩, 3), (⟨3943, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_72174509311 : Nat.Prime 72174509311 :=
+  thirteen_pratt _ 3
+    [(⟨2, Nat.prime_two⟩, 1), (⟨3, by norm_num1⟩, 1), (⟨5, by norm_num1⟩, 1),
+      (⟨11299, by norm_num1⟩, 1), (⟨212923, early_prime_212923⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_514601075709020317 : Nat.Prime 514601075709020317 :=
+  thirteen_pratt _ 5
+    [(⟨2, Nat.prime_two⟩, 2), (⟨3, by norm_num1⟩, 1), (⟨594163, early_prime_594163⟩, 1),
+      (⟨72174509311, early_prime_72174509311⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_43226490359557706629 : Nat.Prime 43226490359557706629 :=
+  thirteen_pratt _ 6
+    [(⟨2, Nat.prime_two⟩, 2), (⟨3, by norm_num1⟩, 1), (⟨7, by norm_num1⟩, 1),
+      (⟨514601075709020317, early_prime_514601075709020317⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 1500000 in
+private theorem early_prime_F9middle : Nat.Prime 7455602825647884208337395736200454918783366342657 :=
+  thirteen_pratt _ 3
+    [(⟨2, Nat.prime_two⟩, 11), (⟨19, by norm_num1⟩, 1), (⟨47, by norm_num1⟩, 1),
+      (⟨82488781, early_prime_82488781⟩, 1), (⟨1143290228161321, early_prime_1143290228161321⟩, 1),
+      (⟨43226490359557706629, early_prime_43226490359557706629⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_40644377 : Nat.Prime 40644377 :=
+  thirteen_pratt _ 3
+    [(⟨2, Nat.prime_two⟩, 3), (⟨71, by norm_num1⟩, 1), (⟨163, by norm_num1⟩, 1),
+      (⟨439, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_8094811 : Nat.Prime 8094811 :=
+  thirteen_pratt _ 3
+    [(⟨2, Nat.prime_two⟩, 1), (⟨3, by norm_num1⟩, 1), (⟨5, by norm_num1⟩, 1),
+      (⟨47, by norm_num1⟩, 1), (⟨5741, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_17338437577121 : Nat.Prime 17338437577121 :=
+  thirteen_pratt _ 3
+    [(⟨2, Nat.prime_two⟩, 5), (⟨5, by norm_num1⟩, 1), (⟨11, by norm_num1⟩, 1),
+      (⟨1217, by norm_num1⟩, 1), (⟨8094811, early_prime_8094811⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_173897 : Nat.Prime 173897 :=
+  thirteen_pratt _ 3
+    [(⟨2, Nat.prime_two⟩, 3), (⟨21737, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_1746751 : Nat.Prime 1746751 :=
+  thirteen_pratt _ 3
+    [(⟨2, Nat.prime_two⟩, 1), (⟨3, by norm_num1⟩, 1), (⟨5, by norm_num1⟩, 3),
+      (⟨17, by norm_num1⟩, 1), (⟨137, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_204707 : Nat.Prime 204707 :=
+  thirteen_pratt _ 2
+    [(⟨2, Nat.prime_two⟩, 1), (⟨19, by norm_num1⟩, 1), (⟨5387, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_2865899 : Nat.Prime 2865899 :=
+  thirteen_pratt _ 2
+    [(⟨2, Nat.prime_two⟩, 1), (⟨7, by norm_num1⟩, 1), (⟨204707, early_prime_204707⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_12088361983 : Nat.Prime 12088361983 :=
+  thirteen_pratt _ 6
+    [(⟨2, Nat.prime_two⟩, 1), (⟨3, by norm_num1⟩, 1), (⟨19, by norm_num1⟩, 1),
+      (⟨37, by norm_num1⟩, 1), (⟨2865899, early_prime_2865899⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_9446329 : Nat.Prime 9446329 :=
+  thirteen_pratt _ 17
+    [(⟨2, Nat.prime_two⟩, 3), (⟨3, by norm_num1⟩, 3), (⟨101, by norm_num1⟩, 1),
+      (⟨433, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_37785317 : Nat.Prime 37785317 :=
+  thirteen_pratt _ 2
+    [(⟨2, Nat.prime_two⟩, 2), (⟨9446329, early_prime_9446329⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_7871739519977 : Nat.Prime 7871739519977 :=
+  thirteen_pratt _ 3
+    [(⟨2, Nat.prime_two⟩, 3), (⟨26041, by norm_num1⟩, 1), (⟨37785317, early_prime_37785317⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_1392542208042011209 : Nat.Prime 1392542208042011209 :=
+  thirteen_pratt _ 11
+    [(⟨2, Nat.prime_two⟩, 3), (⟨3, by norm_num1⟩, 5), (⟨7, by norm_num1⟩, 1),
+      (⟨13, by norm_num1⟩, 1), (⟨7871739519977, early_prime_7871739519977⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_41856465617 : Nat.Prime 41856465617 :=
+  thirteen_pratt _ 3
+    [(⟨2, Nat.prime_two⟩, 4), (⟨7, by norm_num1⟩, 3), (⟨487, by norm_num1⟩, 1),
+      (⟨15661, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_47967509597083 : Nat.Prime 47967509597083 :=
+  thirteen_pratt _ 2
+    [(⟨2, Nat.prime_two⟩, 1), (⟨3, by norm_num1⟩, 1), (⟨191, by norm_num1⟩, 1),
+      (⟨41856465617, early_prime_41856465617⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_53531740710344629 : Nat.Prime 53531740710344629 :=
+  thirteen_pratt _ 2
+    [(⟨2, Nat.prime_two⟩, 2), (⟨3, by norm_num1⟩, 2), (⟨31, by norm_num1⟩, 1),
+      (⟨47967509597083, early_prime_47967509597083⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_3088888502468305782559 : Nat.Prime 3088888502468305782559 :=
+  thirteen_pratt _ 3
+    [(⟨2, Nat.prime_two⟩, 1), (⟨3, by norm_num1⟩, 1), (⟨59, by norm_num1⟩, 1),
+      (⟨163, by norm_num1⟩, 1), (⟨53531740710344629, early_prime_53531740710344629⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 1500000 in
+private theorem early_prime_F9large_aux : Nat.Prime 16975143302271505426897585653131126520182328037821729720833840187223 :=
+  thirteen_pratt _ 3
+    [(⟨2, Nat.prime_two⟩, 1), (⟨3, by norm_num1⟩, 3), (⟨13, by norm_num1⟩, 1),
+      (⟨1531, by norm_num1⟩, 1), (⟨173897, early_prime_173897⟩, 1),
+      (⟨1746751, early_prime_1746751⟩, 1), (⟨12088361983, early_prime_12088361983⟩, 1),
+      (⟨1392542208042011209, early_prime_1392542208042011209⟩, 1),
+      (⟨3088888502468305782559, early_prime_3088888502468305782559⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 1500000 in
+private theorem early_prime_F9large : Nat.Prime 741640062627530801524787141901937474059940781097519023905821316144415759504705008092818711693940737 :=
+  thirteen_pratt _ 3
+    [(⟨2, Nat.prime_two⟩, 11), (⟨1129, by norm_num1⟩, 1), (⟨26813, by norm_num1⟩, 1),
+      (⟨40644377, early_prime_40644377⟩, 1), (⟨17338437577121, early_prime_17338437577121⟩, 1),
+      (⟨16975143302271505426897585653131126520182328037821729720833840187223, early_prime_F9large_aux⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_45592577 : Nat.Prime 45592577 :=
+  thirteen_pratt _ 3
+    [(⟨2, Nat.prime_two⟩, 12), (⟨11131, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_6487031809 : Nat.Prime 6487031809 :=
+  thirteen_pratt _ 7
+    [(⟨2, Nat.prime_two⟩, 14), (⟨3, by norm_num1⟩, 2), (⟨29, by norm_num1⟩, 1),
+      (⟨37, by norm_num1⟩, 1), (⟨41, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_319489 : Nat.Prime 319489 :=
+  thirteen_pratt _ 23
+    [(⟨2, Nat.prime_two⟩, 13), (⟨3, by norm_num1⟩, 1), (⟨13, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_136752547 : Nat.Prime 136752547 :=
+  thirteen_pratt _ 3
+    [(⟨2, Nat.prime_two⟩, 1), (⟨3, by norm_num1⟩, 1), (⟨7, by norm_num1⟩, 1),
+      (⟨151, by norm_num1⟩, 1), (⟨21563, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_prime_167988556341760475137 : Nat.Prime 167988556341760475137 :=
+  thirteen_pratt _ 5
+    [(⟨2, Nat.prime_two⟩, 14), (⟨3, by norm_num1⟩, 1), (⟨373, by norm_num1⟩, 1),
+      (⟨67003, by norm_num1⟩, 1), (⟨136752547, early_prime_136752547⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem early_count_from_list (n : ℕ) (ps : List ℕ)
+    (hprod : ps.prod = Nat.fermatNumber n) (hprime : ∀ p ∈ ps, p.Prime) :
+    A046052 n = ps.length := by
+  change (Nat.fermatNumber n).primeFactorsList.length = ps.length
+  exact (Nat.primeFactorsList_unique hprod hprime).length_eq.symm
+
+/-- The factorisation lengths for the first ten Fermat numbers are at most three. -/
+theorem early_omega_le_three (n : ℕ) (hn : n ≤ 9) : A046052 n ≤ 3 := by
+  interval_cases n
+  · have h := early_count_from_list 0 [3] (by decide +kernel) (by
+      intro p hp
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+      subst p
+      norm_num1)
+    change A046052 0 = 1 at h
+    omega
+  · have h := early_count_from_list 1 [5] (by decide +kernel) (by
+      intro p hp
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+      subst p
+      norm_num1)
+    change A046052 1 = 1 at h
+    omega
+  · have h := early_count_from_list 2 [17] (by decide +kernel) (by
+      intro p hp
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+      subst p
+      norm_num1)
+    change A046052 2 = 1 at h
+    omega
+  · have h := early_count_from_list 3 [257] (by decide +kernel) (by
+      intro p hp
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+      subst p
+      norm_num1)
+    change A046052 3 = 1 at h
+    omega
+  · have h := early_count_from_list 4 [65537] (by decide +kernel) (by
+      intro p hp
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+      subst p
+      norm_num1)
+    change A046052 4 = 1 at h
+    omega
+  · have h := early_count_from_list 5 [641, 6700417] (by decide +kernel) (by
+      intro p hp
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+      rcases hp with rfl | rfl
+      · norm_num1
+      · exact early_prime_6700417)
+    change A046052 5 = 2 at h
+    omega
+  · have h := early_count_from_list 6 [274177, 67280421310721] (by decide +kernel) (by
+      intro p hp
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+      rcases hp with rfl | rfl
+      · exact early_prime_274177
+      · exact early_prime_67280421310721)
+    change A046052 6 = 2 at h
+    omega
+  · have h := early_count_from_list 7 [59649589127497217, 5704689200685129054721] (by decide +kernel) (by
+      intro p hp
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+      rcases hp with rfl | rfl
+      · exact early_prime_59649589127497217
+      · exact early_prime_5704689200685129054721)
+    change A046052 7 = 2 at h
+    omega
+  · have h := early_count_from_list 8 [1238926361552897,
+        93461639715357977769163558199606896584051237541638188580280321] (by decide +kernel) (by
+      intro p hp
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+      rcases hp with rfl | rfl
+      · exact early_prime_1238926361552897
+      · exact early_prime_F8large)
+    change A046052 8 = 2 at h
+    omega
+  · have h := early_count_from_list 9 [2424833,
+        7455602825647884208337395736200454918783366342657,
+        741640062627530801524787141901937474059940781097519023905821316144415759504705008092818711693940737] (by decide +kernel) (by
+      intro p hp
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+      rcases hp with rfl | rfl | rfl
+      · exact early_prime_2424833
+      · exact early_prime_F9middle
+      · exact early_prime_F9large)
+    change A046052 9 = 3 at h
+    omega
+
+private theorem early_mem {n p : ℕ} (hp : p.Prime) (hd : p ∣ Nat.fermatNumber n) :
+    p ∈ (Nat.fermatNumber n).primeFactors := by
+  refine Nat.mem_primeFactors.mpr ⟨hp, hd, ?_⟩
+  have := Nat.two_lt_fermatNumber n
+  omega
+
+private theorem early_mixed_pair {n p q : ℕ}
+    (hp : p ∈ (Nat.fermatNumber n).primeFactors)
+    (hq : q ∈ (Nat.fermatNumber n).primeFactors)
+    (hv : padicValNat 2 (p - 1) < padicValNat 2 (q - 1)) :
+    ∃ r ∈ (Nat.fermatNumber n).primeFactors, padicValNat 2 (r - 1) ≠ A228845 n := by
+  refine ⟨q, hq, ?_⟩
+  have hmin := min_val_le hp
+  omega
+
+private theorem early_mixed_ten :
+    ∃ r ∈ (Nat.fermatNumber 10).primeFactors, padicValNat 2 (r - 1) ≠ A228845 10 := by
+  have hp : 45592577 ∈ (Nat.fermatNumber 10).primeFactors :=
+    early_mem early_prime_45592577 (Nat.dvd_iff_mod_eq_zero.mpr (by decide +kernel))
+  have hq : 6487031809 ∈ (Nat.fermatNumber 10).primeFactors :=
+    early_mem early_prime_6487031809 (Nat.dvd_iff_mod_eq_zero.mpr (by decide +kernel))
+  have hv : padicValNat 2 (45592577 - 1) = 12 :=
+    twelve_exact_valuation (by decide) (by decide) (by decide)
+  have hw : padicValNat 2 (6487031809 - 1) = 14 :=
+    twelve_exact_valuation (by decide) (by decide) (by decide)
+  exact early_mixed_pair hp hq (by rw [hv, hw] <;> decide)
+
+private theorem early_mixed_eleven :
+    ∃ r ∈ (Nat.fermatNumber 11).primeFactors, padicValNat 2 (r - 1) ≠ A228845 11 := by
+  have hp : 319489 ∈ (Nat.fermatNumber 11).primeFactors :=
+    early_mem early_prime_319489 (Nat.dvd_iff_mod_eq_zero.mpr (by decide +kernel))
+  have hq : 167988556341760475137 ∈ (Nat.fermatNumber 11).primeFactors :=
+    early_mem early_prime_167988556341760475137 (Nat.dvd_iff_mod_eq_zero.mpr (by decide +kernel))
+  have hv : padicValNat 2 (319489 - 1) = 13 :=
+    twelve_exact_valuation (by decide) (by decide) (by decide)
+  have hw : padicValNat 2 (167988556341760475137 - 1) = 14 :=
+    twelve_exact_valuation (by decide) (by decide) (by decide)
+  exact early_mixed_pair hp hq (by rw [hv, hw] <;> decide)
+
+/-- The second conjecture holds at every index up to thirteen. -/
+theorem early_bound (n m : ℕ) (hn : n ≤ 13) (hm : 1 < m) (hΩ : A046052 n = 2 * m) :
+    a n + 1 < A046052 n := by
+  by_cases he : n ≤ 9
+  · have hb := early_omega_le_three n he
+    omega
+  have hlow : 10 ≤ n := by omega
+  interval_cases n
+  · exact mixed_valuation_bound 10 m hm hΩ early_mixed_ten
+  · exact mixed_valuation_bound 11 m hm hΩ early_mixed_eleven
+  · exact twelve_bound
+  · exact thirteen_bound
+
 /-- A remaining drop when every later Fermat number has at least five prime factors
 with multiplicity, and there is no Fermat prime after index five. -/
 def H1 : Prop :=
   (∀ n : ℕ, 5 < n → ¬ (Nat.fermatNumber n).Prime) →
-    (3 ≤ (Nat.fermatNumber 13 /
-      (2710954639361 * 2663848877152141313 * 3603109844542291969 *
-        319546020820551643220672513)).primeFactors.card) →
+    (let C := Nat.fermatNumber 13 /
+        (2710954639361 * 2663848877152141313 * 3603109844542291969 *
+          319546020820551643220672513)
+     (4 ≤ (C.primeFactors.filter (fun p => padicValNat 2 (p-1) = 15)).card) ∨
+       (3 ≤ (C.primeFactors.filter (fun p => padicValNat 2 (p-1) = 16)).card)) →
     (∀ n : ℕ, 12 < n → 5 ≤ A046052 n ∧
       (A046052 n = 5 → a n = 4 ∧ Squarefree (Nat.fermatNumber n))) →
     ∃ n : ℕ, 5 ≤ n ∧ a (n+1) < a n
 
 /-- An even factorization into at least four distinct primes has a nonminimal valuation. -/
 def H2 : Prop :=
-  ∀ n m : ℕ, n ≠ 12 → n ≠ 13 → 1 < m → A046052 n = 2*m →
+  ∀ n m : ℕ, 13 < n → 1 < m → A046052 n = 2*m →
     (Nat.fermatNumber n).primeFactors.card = 2*m →
     ∃ p ∈ (Nat.fermatNumber n).primeFactors, padicValNat 2 (p-1) ≠ A228845 n
 
 /-- The one-repetition case with a squared base-two Wieferich divisor. -/
 def H3 : Prop :=
-  ∀ n m : ℕ, n ≠ 12 → n ≠ 13 → 1 < m → A046052 n = 2*m →
+  ∀ n m : ℕ, 13 < n → 1 < m → A046052 n = 2*m →
     (Nat.fermatNumber n).primeFactors.card + 1 = 2*m →
     (∃ p ∈ (Nat.fermatNumber n).primeFactors, p^2 ∣ Nat.fermatNumber n ∧ p^2 ∣ 2^(p-1)-1) →
     ∃ q ∈ (Nat.fermatNumber n).primeFactors, padicValNat 2 (q-1) ≠ A228845 n
 
 theorem bound_of_remaining (h₂ : H2) (h₃ : H3) (n m : ℕ) (hm : 1 < m)
     (hΩ : A046052 n = 2*m) : a n + 1 < A046052 n := by
-  by_cases hn : n = 12
-  · subst n
-    exact twelve_bound
-  by_cases hn' : n = 13
-  · subst n
-    exact thirteen_bound
+  by_cases hn : n ≤ 13
+  · exact early_bound n m hn hm hΩ
   by_contra hf
   obtain ⟨hu, hgap⟩ := (failure_iff_uniform_and_count n m hm hΩ).mp hf
   have hcard : (Nat.fermatNumber n).primeFactors.card ≤ A046052 n := by
@@ -962,10 +1474,10 @@ theorem bound_of_remaining (h₂ : H2) (h₃ : H3) (n m : ℕ) (hm : 1 < m)
       (Nat.fermatNumber n).primeFactorsList.length
     exact List.toFinset_card_le _
   by_cases hdist : (Nat.fermatNumber n).primeFactors.card = 2*m
-  · obtain ⟨q, hq, hne⟩ := h₂ n m hn hn' hm hΩ hdist
+  · obtain ⟨q, hq, hne⟩ := h₂ n m (by omega) hm hΩ hdist
     exact hne (hu q hq)
   · have hrep := repeated_wieferich n (by omega)
-    obtain ⟨q, hq, hne⟩ := h₃ n m hn hn' hm hΩ (by omega) hrep
+    obtain ⟨q, hq, hne⟩ := h₃ n m (by omega) hm hΩ (by omega) hrep
     exact hne (hu q hq)
 
 theorem main : H1 → H2 → H3 → type_of% @OMA.S_oeis_a393840.main := by
@@ -985,7 +1497,7 @@ theorem main : H1 → H2 → H3 → type_of% @OMA.S_oeis_a393840.main := by
       omega
     · have := hb n 2 (by decide) (by omega)
       omega
-  obtain ⟨n, _, hd⟩ := h₁ hnoprime (thirteen_cofactor_under_monotone mono) hmany
+  obtain ⟨n, _, hd⟩ := h₁ hnoprime (thirteen_cofactor_profile mono) hmany
   exact hd.not_ge (mono (Nat.le_succ n))
 
 end OMA.R_oeis_a393840_R1

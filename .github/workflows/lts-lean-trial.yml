@@ -20,7 +20,7 @@ jobs:
       OMA_CHECK_GIT_SOURCE: '1'
       LTS_BASE: 11d3534c4e1cf860bec9015bb71a7df572a2bc66
       PROOF: reductions/oeis-a393840.R1.lean
-      PROOF_BLOB: 80a9b42f7419abaae5f5b9d56544a484fb915fd0
+      PROOF_BLOB: f3e59b3d3cae2355912874318d4923b1090d49ac
     defaults:
       run:
         shell: bash
