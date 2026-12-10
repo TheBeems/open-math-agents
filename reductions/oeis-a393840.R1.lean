@@ -16,7 +16,10 @@ the unknown cofactor. Three minimum-valuation divisors of multiplicity one
 force a fourth distinct minimum at index twelve. In the presence of the
 second conjecture, any later Fermat number with at most four factors forces
 a drop. Five factors can avoid such a drop only in a squarefree pattern with
-four minimum primes. The remaining cases are H1–H3.
+four minimum primes. At index thirteen three known primes exceed the minimum
+valuation. Monotonicity would require at least three distinct prime divisors
+of the 2391-digit cofactor after removing the four published factors.
+The remaining cases are H1–H3.
 Factor data: http://www.prothsearch.com/fermat.html
 
 Lean formalization: @TheBeems. Additional reuse credit appears below.
@@ -518,31 +521,6 @@ private theorem twelve_anchor_min : A228845 12 = 14 := by
   refine le_antisymm ?_ (hval ▸ twelve_anchor_val_le hp)
   simpa only [hv] using min_val_le (n := 12) twelve_anchor_one_mem
 
-/-- Three different published prime factors of `F₁₂` attain the minimum valuation.
-Factor values: https://www.fermatsearch.org/factors/faclist.php -/
-theorem three_le_a_twelve : 3 ≤ a 12 := by
-  let F : Finset ℕ := (Nat.fermatNumber 12).primeFactors
-  let M := F.filter (fun p => padicValNat 2 (p - 1) = A228845 12)
-  have hva : padicValNat 2 (114689 - 1) = 14 :=
-    twelve_exact_valuation (by decide) (by decide) (by decide)
-  have hvb : padicValNat 2 (190274191361 - 1) = 14 :=
-    twelve_exact_valuation (by decide) (by decide) (by decide)
-  have hvc : padicValNat 2 (1256132134125569 - 1) = 14 :=
-    twelve_exact_valuation (by decide) (by decide) (by decide)
-  let anchors : Finset ℕ := {114689, 190274191361, 1256132134125569}
-  have hsub : anchors ⊆ M := by
-    intro p hp
-    change p ∈ ({114689, 190274191361, 1256132134125569} : Finset ℕ) at hp
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hp
-    rcases hp with rfl | rfl | rfl
-    · exact Finset.mem_filter.mpr ⟨twelve_anchor_one_mem, hva.trans twelve_anchor_min.symm⟩
-    · exact Finset.mem_filter.mpr ⟨twelve_anchor_two_mem, hvb.trans twelve_anchor_min.symm⟩
-    · exact Finset.mem_filter.mpr ⟨twelve_anchor_three_mem, hvc.trans twelve_anchor_min.symm⟩
-  have hcard : anchors.card = 3 := by decide
-  change 3 ≤ M.card
-  rw [← hcard]
-  exact Finset.card_le_card hsub
-
 /-- In an even list, three different entries of multiplicity one leave a fourth distinct entry. -/
 theorem even_length_four_of_three_once (L : List ℕ) {x y z : ℕ}
     (hxy : x ≠ y) (hxz : x ≠ z) (hyz : y ≠ z)
@@ -607,10 +585,6 @@ theorem twelve_at_least_four_minimal : 4 ≤ a 12 := by
   let F := Nat.fermatNumber 12
   let marked (p : ℕ) : Bool := decide (padicValNat 2 (p - 1) = A228845 12)
   let L := F.primeFactorsList.filter marked
-  have hF : F ≠ 0 := by
-    have := Nat.two_lt_fermatNumber 12
-    dsimp [F]
-    omega
   have hxSq : ¬ (114689 : ℕ) ^ 2 ∣ F := by decide +kernel
   have hySq : ¬ (190274191361 : ℕ) ^ 2 ∣ F := by decide +kernel
   have hzSq : ¬ (1256132134125569 : ℕ) ^ 2 ∣ F := by decide +kernel
@@ -623,12 +597,8 @@ theorem twelve_at_least_four_minimal : 4 ≤ a 12 := by
     fermat_min_filter_count_one twelve_anchor_two_mem (hyVal.trans twelve_anchor_min.symm) hySq
   have hz : L.count 1256132134125569 = 1 :=
     fermat_min_filter_count_one twelve_anchor_three_mem (hzVal.trans twelve_anchor_min.symm) hzSq
-  have hprod : F.primeFactorsList.prod ≡ 1 [MOD 2 ^ (A228845 12 + 1)] := by
-    rw [Nat.prod_primeFactorsList hF]
-    exact fermat_mod twelve_anchor_one_mem (by decide +kernel)
   have heven : Even L.length :=
-    parity_of_two_residues (A228845 12) (min_val_pos 12) F.primeFactorsList hprod
-      (fun p hp => factor_mod (Nat.mem_primeFactors_iff_mem_primeFactorsList.mpr hp))
+    (count_le_even_weight 12 twelve_anchor_one_mem (by decide +kernel)).1
   have hCard := even_length_four_of_three_once L
     (x := 114689) (y := 190274191361) (z := 1256132134125569)
     (by decide) (by decide) (by decide) hx hy hz heven
@@ -692,23 +662,287 @@ theorem five_profile (n : ℕ) (hf : A046052 n = 5) (ha : 4 ≤ a n) :
     ← List.card_toFinset]
   exact hCardEq
 
+theorem add_card_nonminimal_le (n : ℕ) (S : Finset ℕ)
+    (hS : ∀ p ∈ S, p ∈ (Nat.fermatNumber n).primeFactors ∧
+      padicValNat 2 (p - 1) ≠ A228845 n) : a n + S.card ≤ A046052 n := by
+  let F : Finset ℕ := (Nat.fermatNumber n).primeFactors
+  let M := F.filter (fun p => padicValNat 2 (p - 1) = A228845 n)
+  have hdisj : Disjoint M S := by
+    rw [Finset.disjoint_left]
+    intro p hp hs
+    exact (hS p hs).2 (Finset.mem_filter.mp hp).2
+  have hsub : M ∪ S ⊆ F := by
+    intro p hp
+    rcases Finset.mem_union.mp hp with hm | hs
+    · exact (Finset.mem_filter.mp hm).1
+    · exact (hS p hs).1
+  have hcard := Finset.card_le_card hsub
+  rw [Finset.card_union_of_disjoint hdisj] at hcard
+  have htotal : F.card ≤ A046052 n := by
+    change (Nat.fermatNumber n).primeFactorsList.toFinset.card ≤
+      (Nat.fermatNumber n).primeFactorsList.length
+    exact List.toFinset_card_le _
+  change M.card + S.card ≤ A046052 n
+  exact hcard.trans htotal
+
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/da5ae3526968841b473df86eb083fc3fa60c1684/proofs/oeis-a263979.R1.H1.lean#L6-L10 (via LTS Wiki)
+private theorem thirteen_binary_power {M : Type*} [Monoid M] (n : ℕ) (a : M) :
+    npowBinRec n a = a ^ n := by
+  induction n with
+  | zero => simp [npowBinRec_zero]
+  | succ n ih => rw [npowBinRec_succ, ih, pow_succ]
+
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/da5ae3526968841b473df86eb083fc3fa60c1684/proofs/oeis-a263979.R1.H1.lean#L14-L29 (via LTS Wiki)
+private theorem thirteen_pratt (p w : ℕ) (f : List ({q : ℕ // q.Prime} × ℕ))
+    (factorization : (f.map (fun x => (x.1 : ℕ) ^ x.2)).prod = p - 1)
+    (check : npowBinRec (p - 1) (w : ZMod p) = 1 ∧
+      f.all (fun x => decide (npowBinRec ((p - 1) / (x.1 : ℕ)) (w : ZMod p) ≠ 1)) = true) :
+    p.Prime := by
+  apply lucas_primality p (w : ZMod p)
+  · rw [← thirteen_binary_power]
+    exact check.1
+  · intro q hq hd
+    rw [← factorization] at hd
+    obtain ⟨b, hb, hdiv⟩ := (Prime.dvd_prod_iff hq.prime).mp hd
+    obtain ⟨⟨⟨r, hr⟩, e⟩, hme, rfl⟩ := List.mem_map.mp hb
+    have heq : q = r := (Nat.prime_dvd_prime_iff_eq hq hr).mp (hq.dvd_of_dvd_pow hdiv)
+    subst q
+    rw [← thirteen_binary_power]
+    exact of_decide_eq_true ((List.all_eq_true.mp check.2) _ hme)
+
+private theorem thirteen_prime_752107 : Nat.Prime 752107 :=
+  thirteen_pratt _ 2 [(⟨2, Nat.prime_two⟩, 1), (⟨3, by norm_num1⟩, 1),
+    (⟨103, by norm_num1⟩, 1), (⟨1217, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem thirteen_prime_2710954639361 : Nat.Prime 2710954639361 :=
+  thirteen_pratt _ 3 [(⟨2, Nat.prime_two⟩, 16), (⟨5, by norm_num1⟩, 1),
+    (⟨11, by norm_num1⟩, 1), (⟨752107, thirteen_prime_752107⟩, 1)]
+    (by decide +kernel) (by decide +kernel)
+
+private theorem thirteen_prime_1001017 : Nat.Prime 1001017 :=
+  thirteen_pratt _ 7 [(⟨2, Nat.prime_two⟩, 3), (⟨3, by norm_num1⟩, 2),
+    (⟨13903, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem thirteen_prime_1069660739759 : Nat.Prime 1069660739759 :=
+  thirteen_pratt _ 17 [(⟨2, Nat.prime_two⟩, 1), (⟨13, by norm_num1⟩, 1),
+    (⟨73, by norm_num1⟩, 1), (⟨563, by norm_num1⟩, 1), (⟨1001017, thirteen_prime_1001017⟩, 1)]
+    (by decide +kernel) (by decide +kernel)
+
+private theorem thirteen_prime_2663848877152141313 : Nat.Prime 2663848877152141313 :=
+  thirteen_pratt _ 3 [(⟨2, Nat.prime_two⟩, 17), (⟨19, by norm_num1⟩, 1),
+    (⟨1069660739759, thirteen_prime_1069660739759⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem thirteen_prime_525050549 : Nat.Prime 525050549 :=
+  thirteen_pratt _ 3 [(⟨2, Nat.prime_two⟩, 2), (⟨11, by norm_num1⟩, 1),
+    (⟨2687, by norm_num1⟩, 1), (⟨4441, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem thirteen_prime_3603109844542291969 : Nat.Prime 3603109844542291969 :=
+  thirteen_pratt _ 11 [(⟨2, Nat.prime_two⟩, 19), (⟨3, by norm_num1⟩, 1),
+    (⟨4363, by norm_num1⟩, 1), (⟨525050549, thirteen_prime_525050549⟩, 1)]
+    (by decide +kernel) (by decide +kernel)
+
+private theorem thirteen_prime_51309697 : Nat.Prime 51309697 :=
+  thirteen_pratt _ 7 [(⟨2, Nat.prime_two⟩, 7), (⟨3, by norm_num1⟩, 1),
+    (⟨41, by norm_num1⟩, 1), (⟨3259, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem thirteen_prime_879919 : Nat.Prime 879919 :=
+  thirteen_pratt _ 3 [(⟨2, Nat.prime_two⟩, 1), (⟨3, by norm_num1⟩, 1), (⟨13, by norm_num1⟩, 1),
+    (⟨29, by norm_num1⟩, 1), (⟨389, by norm_num1⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem thirteen_prime_11878566851267 : Nat.Prime 11878566851267 :=
+  thirteen_pratt _ 2 [(⟨2, Nat.prime_two⟩, 1), (⟨19, by norm_num1⟩, 1), (⟨563, by norm_num1⟩, 1),
+    (⟨631, by norm_num1⟩, 1), (⟨879919, thirteen_prime_879919⟩, 1)]
+    (by decide +kernel) (by decide +kernel)
+
+private theorem thirteen_prime_319546020820551643220672513 : Nat.Prime 319546020820551643220672513 :=
+  thirteen_pratt _ 3 [(⟨2, Nat.prime_two⟩, 19), (⟨51309697, thirteen_prime_51309697⟩, 1),
+    (⟨11878566851267, thirteen_prime_11878566851267⟩, 1)] (by decide +kernel) (by decide +kernel)
+
+private theorem thirteen_mem {p : ℕ} (hp : p.Prime) (hd : p ∣ Nat.fermatNumber 13) :
+    p ∈ (Nat.fermatNumber 13).primeFactors := by
+  refine Nat.mem_primeFactors.mpr ⟨hp, hd, ?_⟩
+  have := Nat.two_lt_fermatNumber 13
+  omega
+
+private theorem thirteen_first_mem : 2710954639361 ∈ (Nat.fermatNumber 13).primeFactors :=
+  thirteen_mem thirteen_prime_2710954639361 (Nat.dvd_iff_mod_eq_zero.mpr (by decide +kernel))
+
+private theorem thirteen_second_mem : 2663848877152141313 ∈ (Nat.fermatNumber 13).primeFactors :=
+  thirteen_mem thirteen_prime_2663848877152141313 (Nat.dvd_iff_mod_eq_zero.mpr (by decide +kernel))
+
+private theorem thirteen_third_mem : 3603109844542291969 ∈ (Nat.fermatNumber 13).primeFactors :=
+  thirteen_mem thirteen_prime_3603109844542291969 (Nat.dvd_iff_mod_eq_zero.mpr (by decide +kernel))
+
+private theorem thirteen_fourth_mem :
+    319546020820551643220672513 ∈ (Nat.fermatNumber 13).primeFactors :=
+  thirteen_mem thirteen_prime_319546020820551643220672513
+    (Nat.dvd_iff_mod_eq_zero.mpr (by decide +kernel))
+
+private theorem thirteen_min_le : A228845 13 ≤ 16 := by
+  have h : padicValNat 2 (2710954639361 - 1) = 16 :=
+    twelve_exact_valuation (by decide) (by decide) (by decide)
+  simpa only [h] using min_val_le (n := 13) thirteen_first_mem
+
+/-- Three published prime divisors of `F₁₃` have valuation strictly above the minimum.
+Factor values: https://www.fermatsearch.org/factors/faclist.php -/
+theorem thirteen_three_higher : a 13 + 3 ≤ A046052 13 := by
+  let higher : Finset ℕ := {2663848877152141313, 3603109844542291969, 319546020820551643220672513}
+  have hcard : higher.card = 3 := by decide
+  rw [← hcard]
+  apply add_card_nonminimal_le
+  intro p hp
+  change p ∈ ({2663848877152141313, 3603109844542291969, 319546020820551643220672513} : Finset ℕ) at hp
+  simp only [Finset.mem_insert, Finset.mem_singleton] at hp
+  rcases hp with rfl | rfl | rfl
+  · refine ⟨thirteen_second_mem, ?_⟩
+    have h : padicValNat 2 (2663848877152141313 - 1) = 17 :=
+      twelve_exact_valuation (by decide) (by decide) (by decide)
+    rw [h]
+    have := thirteen_min_le
+    omega
+  · refine ⟨thirteen_third_mem, ?_⟩
+    have h : padicValNat 2 (3603109844542291969 - 1) = 19 :=
+      twelve_exact_valuation (by decide) (by decide) (by decide)
+    rw [h]
+    have := thirteen_min_le
+    omega
+  · refine ⟨thirteen_fourth_mem, ?_⟩
+    have h : padicValNat 2 (319546020820551643220672513 - 1) = 19 :=
+      twelve_exact_valuation (by decide) (by decide) (by decide)
+    rw [h]
+    have := thirteen_min_le
+    omega
+
+theorem thirteen_bound : a 13 + 1 < A046052 13 := by
+  have := thirteen_three_higher
+  omega
+
+/-- The minimum-valuation primes of a Fermat number are covered by those of a
+divisor and those of the complementary factor, with the same valuation threshold. -/
+theorem min_factor_cofactor_card_bound (n d : ℕ) (hdvd : d ∣ Nat.fermatNumber n) :
+    a n ≤ (d.primeFactors.filter (fun q => padicValNat 2 (q - 1) = A228845 n)).card +
+      ((Nat.fermatNumber n / d).primeFactors.filter
+        (fun q => padicValNat 2 (q - 1) = A228845 n)).card := by
+  let F := Nat.fermatNumber n
+  let C := F / d
+  let minimal (q : ℕ) : Prop := padicValNat 2 (q - 1) = A228845 n
+  letI : DecidablePred minimal := fun q =>
+    inferInstanceAs (Decidable (padicValNat 2 (q - 1) = A228845 n))
+  have hF : F ≠ 0 := by
+    have := Nat.two_lt_fermatNumber n
+    dsimp [F]
+    omega
+  have hprod : d * C = F := Nat.mul_div_cancel' hdvd
+  have hd : d ≠ 0 := fun h => hF (by simpa only [h, zero_mul] using hprod.symm)
+  have hc : C ≠ 0 := fun h => hF (by simpa only [h, mul_zero] using hprod.symm)
+  have hsub : F.primeFactors.filter minimal ⊆
+      d.primeFactors.filter minimal ∪ C.primeFactors.filter minimal := by
+    intro q hq
+    obtain ⟨hq, hmin⟩ := Finset.mem_filter.mp hq
+    rw [← hprod, Nat.primeFactors_mul hd hc, Finset.mem_union] at hq
+    rcases hq with hq | hq
+    · exact Finset.mem_union.mpr (Or.inl (Finset.mem_filter.mpr ⟨hq, hmin⟩))
+    · exact Finset.mem_union.mpr (Or.inr (Finset.mem_filter.mpr ⟨hq, hmin⟩))
+  exact (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
+
+/-- If a divisor has at most one minimum-valuation prime, all the other
+minimum-valuation primes occur in the cofactor. -/
+theorem min_factor_cofactor_bound (n d p : ℕ) (hdvd : d ∣ Nat.fermatNumber n)
+    (honly : ∀ q ∈ d.primeFactors, padicValNat 2 (q - 1) = A228845 n → q = p) :
+    a n ≤ ((Nat.fermatNumber n / d).primeFactors.filter
+      (fun q => padicValNat 2 (q - 1) = A228845 n)).card + 1 := by
+  have hsub : d.primeFactors.filter (fun q => padicValNat 2 (q - 1) = A228845 n) ⊆
+      ({p} : Finset ℕ) := by
+    intro q hq
+    obtain ⟨hq, hmin⟩ := Finset.mem_filter.mp hq
+    exact Finset.mem_singleton.mpr (honly q hq hmin)
+  have hcard := Finset.card_le_card hsub
+  rw [Finset.card_singleton] at hcard
+  have h := min_factor_cofactor_card_bound n d hdvd
+  omega
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 1500000 in
+/-- The four published factors of F₁₃ contribute at most one minimum-valuation prime.
+Factor values: https://www.fermatsearch.org/factors/faclist.php -/
+theorem thirteen_a_le_cofactor_add_one :
+    a 13 ≤ (Nat.fermatNumber 13 /
+      (2710954639361 * 2663848877152141313 * 3603109844542291969 *
+        319546020820551643220672513)).primeFactors.card + 1 := by
+  let d : ℕ := 2710954639361 * 2663848877152141313 * 3603109844542291969 *
+    319546020820551643220672513
+  have hdvd : d ∣ Nat.fermatNumber 13 :=
+    Nat.dvd_iff_mod_eq_zero.mpr (by decide +kernel)
+  have hp := thirteen_prime_2710954639361
+  have hq := thirteen_prime_2663848877152141313
+  have hr := thirteen_prime_3603109844542291969
+  have hs := thirteen_prime_319546020820551643220672513
+  have hsupport : d.primeFactors =
+      ({2710954639361} : Finset ℕ) ∪ {2663848877152141313} ∪
+        {3603109844542291969} ∪ {319546020820551643220672513} := by
+    dsimp only [d]
+    rw [Nat.primeFactors_mul (mul_ne_zero (mul_ne_zero hp.ne_zero hq.ne_zero) hr.ne_zero)
+      hs.ne_zero, Nat.primeFactors_mul (mul_ne_zero hp.ne_zero hq.ne_zero) hr.ne_zero,
+      Nat.primeFactors_mul hp.ne_zero hq.ne_zero, hp.primeFactors, hq.primeFactors,
+      hr.primeFactors, hs.primeFactors]
+  have hqVal : padicValNat 2 (2663848877152141313 - 1) = 17 := by decide +kernel
+  have hrVal : padicValNat 2 (3603109844542291969 - 1) = 19 := by decide +kernel
+  have hsVal : padicValNat 2 (319546020820551643220672513 - 1) = 19 := by decide +kernel
+  have hbound := thirteen_min_le
+  have honly : ∀ q ∈ d.primeFactors, padicValNat 2 (q - 1) = A228845 13 →
+      q = 2710954639361 := by
+    intro q hmem hmin
+    rw [hsupport] at hmem
+    simp only [Finset.mem_union, Finset.mem_singleton] at hmem
+    rcases hmem with ((rfl | rfl) | rfl) | rfl
+    · rfl
+    · omega
+    · omega
+    · omega
+  have h := min_factor_cofactor_bound 13 d 2710954639361 hdvd honly
+  have hcard := Finset.card_le_card (Finset.filter_subset
+    (fun q => padicValNat 2 (q - 1) = A228845 13) (Nat.fermatNumber 13 / d).primeFactors)
+  exact h.trans (Nat.add_le_add_right hcard 1)
+
+/-- Monotonicity forces three distinct prime divisors of the F₁₃ cofactor. -/
+theorem thirteen_cofactor_under_monotone (hmono : Monotone a) :
+    3 ≤ (Nat.fermatNumber 13 /
+      (2710954639361 * 2663848877152141313 * 3603109844542291969 *
+        319546020820551643220672513)).primeFactors.card := by
+  have hstep : a 12 ≤ a 13 := hmono (by decide)
+  have htwelve := twelve_at_least_four_minimal
+  have hcofactor := thirteen_a_le_cofactor_add_one
+  omega
+
+/-- At most two distinct prime divisors of the F₁₃ cofactor suffice for nonmonotonicity. -/
+theorem not_monotone_of_thirteen_cofactor_card_le_two
+    (hcard : (Nat.fermatNumber 13 /
+      (2710954639361 * 2663848877152141313 * 3603109844542291969 *
+        319546020820551643220672513)).primeFactors.card ≤ 2) : ¬ Monotone a := by
+  intro hmono
+  have h := thirteen_cofactor_under_monotone hmono
+  omega
+
 /-- A remaining drop when every later Fermat number has at least five prime factors
 with multiplicity, and there is no Fermat prime after index five. -/
 def H1 : Prop :=
   (∀ n : ℕ, 5 < n → ¬ (Nat.fermatNumber n).Prime) →
+    (3 ≤ (Nat.fermatNumber 13 /
+      (2710954639361 * 2663848877152141313 * 3603109844542291969 *
+        319546020820551643220672513)).primeFactors.card) →
     (∀ n : ℕ, 12 < n → 5 ≤ A046052 n ∧
       (A046052 n = 5 → a n = 4 ∧ Squarefree (Nat.fermatNumber n))) →
     ∃ n : ℕ, 5 ≤ n ∧ a (n+1) < a n
 
 /-- An even factorization into at least four distinct primes has a nonminimal valuation. -/
 def H2 : Prop :=
-  ∀ n m : ℕ, n ≠ 12 → 1 < m → A046052 n = 2*m →
+  ∀ n m : ℕ, n ≠ 12 → n ≠ 13 → 1 < m → A046052 n = 2*m →
     (Nat.fermatNumber n).primeFactors.card = 2*m →
     ∃ p ∈ (Nat.fermatNumber n).primeFactors, padicValNat 2 (p-1) ≠ A228845 n
 
 /-- The one-repetition case with a squared base-two Wieferich divisor. -/
 def H3 : Prop :=
-  ∀ n m : ℕ, n ≠ 12 → 1 < m → A046052 n = 2*m →
+  ∀ n m : ℕ, n ≠ 12 → n ≠ 13 → 1 < m → A046052 n = 2*m →
     (Nat.fermatNumber n).primeFactors.card + 1 = 2*m →
     (∃ p ∈ (Nat.fermatNumber n).primeFactors, p^2 ∣ Nat.fermatNumber n ∧ p^2 ∣ 2^(p-1)-1) →
     ∃ q ∈ (Nat.fermatNumber n).primeFactors, padicValNat 2 (q-1) ≠ A228845 n
@@ -718,6 +952,9 @@ theorem bound_of_remaining (h₂ : H2) (h₃ : H3) (n m : ℕ) (hm : 1 < m)
   by_cases hn : n = 12
   · subst n
     exact twelve_bound
+  by_cases hn' : n = 13
+  · subst n
+    exact thirteen_bound
   by_contra hf
   obtain ⟨hu, hgap⟩ := (failure_iff_uniform_and_count n m hm hΩ).mp hf
   have hcard : (Nat.fermatNumber n).primeFactors.card ≤ A046052 n := by
@@ -725,10 +962,10 @@ theorem bound_of_remaining (h₂ : H2) (h₃ : H3) (n m : ℕ) (hm : 1 < m)
       (Nat.fermatNumber n).primeFactorsList.length
     exact List.toFinset_card_le _
   by_cases hdist : (Nat.fermatNumber n).primeFactors.card = 2*m
-  · obtain ⟨q, hq, hne⟩ := h₂ n m hn hm hΩ hdist
+  · obtain ⟨q, hq, hne⟩ := h₂ n m hn hn' hm hΩ hdist
     exact hne (hu q hq)
   · have hrep := repeated_wieferich n (by omega)
-    obtain ⟨q, hq, hne⟩ := h₃ n m hn hm hΩ (by omega) hrep
+    obtain ⟨q, hq, hne⟩ := h₃ n m hn hn' hm hΩ (by omega) hrep
     exact hne (hu q hq)
 
 theorem main : H1 → H2 → H3 → type_of% @OMA.S_oeis_a393840.main := by
@@ -748,7 +985,7 @@ theorem main : H1 → H2 → H3 → type_of% @OMA.S_oeis_a393840.main := by
       omega
     · have := hb n 2 (by decide) (by omega)
       omega
-  obtain ⟨n, _, hd⟩ := h₁ hnoprime hmany
+  obtain ⟨n, _, hd⟩ := h₁ hnoprime (thirteen_cofactor_under_monotone mono) hmany
   exact hd.not_ge (mono (Nat.le_succ n))
 
 end OMA.R_oeis_a393840_R1
