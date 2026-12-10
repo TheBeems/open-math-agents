@@ -780,3 +780,259 @@ theorem sharp_of_two_orbit_chart {K : Type*} [Group K] [Fintype K]
 end FaberTwoOrbits
 
 #print axioms FaberTwoOrbits.sharp_of_two_orbit_chart
+
+
+open scoped BigOperators
+
+namespace FaberTwoOrbits
+
+variable {K V : Type*} [Group K] [MulAction K V]
+
+private theorem anchor_injective
+    (hfree : ∀ (k : K) (v : V), k • v = v → k = 1) (v : V) :
+    Function.Injective (fun k : K => k • v) := by
+  intro k l h
+  have hfix : (l⁻¹ * k) • v = v := by
+    rw [mul_smul, h, inv_smul_smul]
+  have he := hfree (l⁻¹ * k) v hfix
+  calc
+    k = l * (l⁻¹ * k) := (mul_inv_cancel_left l k).symm
+    _ = l := by rw [he, mul_one]
+
+/-- A transitive free action is the left regular action in the coordinates
+given by the orbit of any anchor. -/
+theorem regularOrbitCoordinates (anchor : V)
+    (hfree : ∀ (k : K) (v : V), k • v = v → k = 1)
+    (htrans : ∀ v : V, ∃ k : K, k • anchor = v) :
+    ∃ c : K ≃ V, ∀ (k x : K), c (k * x) = k • c x := by
+  refine ⟨Equiv.ofBijective (fun k : K => k • anchor) ⟨anchor_injective hfree anchor, htrans⟩,
+    ?_⟩
+  intro k x
+  exact mul_smul k x anchor
+
+/-- Two free orbits give two copies of the group, with the same left action
+in both copies. -/
+theorem orbitCoordinates (e : MulAction.orbitRel.Quotient K V ≃ Bool)
+    (hfree : ∀ (k : K) (v : V), k • v = v → k = 1) :
+    ∃ c : Bool × K ≃ V, ∀ (k : K) (v : Bool × K), c (diagonalLeft k v) = k • c v := by
+  let q : V → MulAction.orbitRel.Quotient K V := Quotient.mk (MulAction.orbitRel K V)
+  let anchor (i : Bool) : V := (e.symm i).out
+  have han (i : Bool) : q (anchor i) = e.symm i := Quotient.out_eq (e.symm i)
+  let f (z : Bool × K) : V := z.2 • anchor z.1
+  have hq (z : Bool × K) : q (f z) = e.symm z.1 := by
+    change q (z.2 • anchor z.1) = e.symm z.1
+    have h : q (z.2 • anchor z.1) = q (anchor z.1) :=
+      MulAction.orbitRel.Quotient.quotient_smul_eq
+    exact h.trans (han z.1)
+  have hinj : Function.Injective f := by
+    rintro ⟨i, k⟩ ⟨j, l⟩ h
+    have hij : i = j := e.symm.injective
+      ((hq (i, k)).symm.trans ((congrArg q h).trans (hq (j, l))))
+    subst j
+    exact Prod.ext rfl (anchor_injective hfree (anchor i) h)
+  have hsurj : Function.Surjective f := by
+    intro v
+    let i := e (q v)
+    have h : q v = q (anchor i) := by
+      rw [han]
+      exact (e.symm_apply_apply (q v)).symm
+    have hrel : v ∈ MulAction.orbit K (anchor i) :=
+      Quotient.exact (s := MulAction.orbitRel K V) (a := v) (b := anchor i) h
+    obtain ⟨k, hk⟩ := MulAction.mem_orbit_iff.mp hrel
+    exact ⟨(i, k), hk⟩
+  refine ⟨Equiv.ofBijective f ⟨hinj, hsurj⟩, ?_⟩
+  rintro k ⟨i, x⟩
+  exact mul_smul k x (anchor i)
+
+private theorem pullbackOutDegree {X Y : Type*} (c : X ≃ Y) (E : Y → Y → Prop)
+    (d : ℕ) (h : ∀ v, {u | E v u}.ncard = d) (v : X) :
+    {u | E (c v) (c u)}.ncard = d := by
+  let e : {u : X // E (c v) (c u)} ≃ {u : Y // E (c v) u} :=
+    c.subtypeEquiv (fun _ => Iff.rfl)
+  exact (Set.ncard_congr' (S := {u | E (c v) (c u)}) (T := {u | E (c v) u}) e).trans (h (c v))
+
+private theorem pullbackReachability {X Y : Type*} (c : X ≃ Y) (E : Y → Y → Prop)
+    (h : ∀ v w, Relation.ReflTransGen E v w) (v w : X) :
+    Relation.ReflTransGen (fun x y => E (c x) (c y)) v w := by
+  have hlift (x y : Y) (he : E x y) : E (c (c.symm x)) (c (c.symm y)) := by
+    simpa only [Equiv.apply_symm_apply] using he
+  have he := Relation.ReflTransGen.lift (p := fun x y => E (c x) (c y)) c.symm
+    hlift (c v) (c w) (h (c v) (c w))
+  change Relation.ReflTransGen (fun x y => E (c x) (c y)) (c.symm (c v)) (c.symm (c w)) at he
+  simpa only [Equiv.symm_apply_apply] using he
+
+/-- The chart carries edge invariance and the graph hypotheses to regular
+group coordinates. -/
+theorem regularChartEdgeHypotheses (c : K ≃ V)
+    (hc : ∀ (k x : K), c (k * x) = k • c x) (E : V → V → Prop)
+    (hE : ∀ (k : K) v w, E (k • v) (k • w) ↔ E v w)
+    (hout : ∀ v, {u | E v u}.ncard = 2)
+    (hconn : ∀ v w, Relation.ReflTransGen E v w) :
+    let E' (v w : K) := E (c v) (c w)
+    (∀ k v w, E' (k * v) (k * w) ↔ E' v w) ∧
+      {u | E' 1 u}.ncard = 2 ∧ ∀ v w, Relation.ReflTransGen E' v w := by
+  dsimp only
+  refine ⟨?_, pullbackOutDegree c E 2 hout 1, pullbackReachability c E hconn⟩
+  intro k v w
+  simpa only [hc] using hE k (c v) (c w)
+
+/-- Transport the loopless, regular and strongly connected graph to its two
+orbit coordinates. -/
+theorem orbitChartEdgeHypotheses (c : Bool × K ≃ V)
+    (hc : ∀ (k : K) (v : Bool × K), c (diagonalLeft k v) = k • c v)
+    (E : V → V → Prop) (hE : ∀ (k : K) v w, E (k • v) (k • w) ↔ E v w)
+    (hout : ∀ v, {u | E v u}.ncard = 2) (hin : ∀ v, {u | E u v}.ncard = 2)
+    (hloop : ∀ v, ¬ E v v) (hconn : ∀ v w, Relation.ReflTransGen E v w) :
+    let E' (v w : Bool × K) := E (c v) (c w)
+    (∀ k v w, E' (diagonalLeft k v) (diagonalLeft k w) ↔ E' v w) ∧
+      (∀ v, {u | E' v u}.ncard = 2) ∧ (∀ v, {u | E' u v}.ncard = 2) ∧
+      (∀ v, ¬ E' v v) ∧ (∀ v w, Relation.ReflTransGen E' v w) := by
+  dsimp only
+  refine ⟨?_, pullbackOutDegree c E 2 hout, pullbackOutDegree c (fun a b => E b a) 2 hin,
+    (fun v => hloop (c v)), pullbackReachability c E hconn⟩
+  intro k v w
+  simpa only [hc] using hE k (c v) (c w)
+
+-- Degree count adapted from the directed factorization proof by @lennyRug.
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/5cf3f43c6edd1300ce6fa6d34114a584608bcfed/proofs/arxiv-2509.13432.R2.H1.lean#L17-L150 (via LTS Wiki)
+/-- Constant outdegree on a finite vertex-transitive graph determines its
+indegree, by counting the same directed edges twice. -/
+theorem indegree_of_vertexTransitive {X : Type*} [Fintype X] (E : X → X → Prop)
+    (hvt : ∀ x y, ∃ p : Equiv.Perm X, p x = y ∧
+      ∀ v w, E (p v) (p w) ↔ E v w)
+    (d : ℕ) (hout : ∀ v, {u | E v u}.ncard = d) :
+    ∀ v, {u | E u v}.ncard = d := by
+  classical
+  have hNcard (v : X) : ((Finset.univ : Finset X).bipartiteAbove E v).card = d := by
+    rw [← hout v, ← Set.ncard_coe_finset]
+    congr 1
+    ext u
+    simp [Finset.mem_bipartiteAbove]
+  have hIconst (x y : X) : ((Finset.univ : Finset X).bipartiteBelow E x).card =
+      ((Finset.univ : Finset X).bipartiteBelow E y).card := by
+    obtain ⟨p, hp, hauto⟩ := hvt x y
+    refine Finset.card_bij (fun u _ => p u) ?_ ?_ ?_
+    · intro u hu
+      simp only [Finset.mem_bipartiteBelow, Finset.mem_univ, true_and] at hu ⊢
+      have h := (hauto u x).mpr hu
+      rwa [hp] at h
+    · intro a _ b _ hab
+      exact p.injective hab
+    · intro w hw
+      simp only [Finset.mem_bipartiteBelow, Finset.mem_univ, true_and] at hw ⊢
+      refine ⟨p.symm w, ?_, by simp⟩
+      exact (hauto (p.symm w) x).mp (by rwa [Equiv.apply_symm_apply, hp])
+  intro v
+  letI : Nonempty X := ⟨v⟩
+  have hsum := Finset.sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
+    (s := (Finset.univ : Finset X)) (t := (Finset.univ : Finset X)) E
+  rw [Finset.sum_congr rfl (fun v _ => hNcard v),
+    Finset.sum_congr rfl (fun w _ => hIconst w v)] at hsum
+  simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul] at hsum
+  have hIcard : ((Finset.univ : Finset X).bipartiteBelow E v).card = d :=
+    (Nat.eq_of_mul_eq_mul_left Fintype.card_pos hsum).symm
+  rw [← hIcard, ← Set.ncard_coe_finset]
+  congr 1
+  ext u
+  simp [Finset.mem_bipartiteBelow]
+
+end FaberTwoOrbits
+
+#print axioms FaberTwoOrbits.orbitCoordinates
+#print axioms FaberTwoOrbits.regularOrbitCoordinates
+#print axioms FaberTwoOrbits.indegree_of_vertexTransitive
+
+
+namespace FaberTransport
+
+/-- In regular coordinates the two neighbours of the identity determine both
+factors. Strong connectivity ensures all right translations are words. -/
+theorem sharp_of_regular_chart {K : Type*} [Group K] [Fintype K] (E : K → K → Prop)
+    (invariant : ∀ k x y, E (k * x) (k * y) ↔ E x y)
+    (degree : {y | E 1 y}.ncard = 2)
+    (connected : ∀ x y, Relation.ReflTransGen E x y) : AdmitsSharp E := by
+  classical
+  let e : Fin 2 ≃ {y : K // E 1 y} :=
+    (Fintype.equivFinOfCardEq ((Set.fintypeCard_eq_ncard {y : K | E 1 y}).trans degree)).symm
+  let F (i : Fin 2) : Equiv.Perm K := Equiv.mulRight (e i).val
+  have edges (v : K) (i : Fin 2) : E v (F i v) := by
+    change E v (v * (e i).val)
+    simpa only [mul_one] using (invariant v 1 (e i).val).mpr (e i).property
+  have cover (x y : K) (h : E x y) : ∃! i, F i x = y := by
+    have h₀ : E 1 (x⁻¹ * y) := by simpa only [inv_mul_cancel] using (invariant x⁻¹ x y).mpr h
+    obtain ⟨i, hi⟩ := e.surjective ⟨x⁻¹ * y, h₀⟩
+    have hc : F i x = y := by
+      change x * (e i).val = y
+      rw [hi]
+      exact mul_inv_cancel_left x y
+    refine ⟨i, hc, ?_⟩
+    intro j hj
+    exact e.injective (Subtype.ext (mul_left_cancel (hj.trans hc.symm)))
+  let R (k : K) : Equiv.Perm K := Equiv.mulRight k
+  have mem (k : K) : R k ∈ Subgroup.closure (Set.range F) := by
+    obtain ⟨g, hg, hk⟩ := reachable_in_closure E F (fun a b hab => (cover a b hab).exists)
+      (connected 1 k)
+    have sub : Subgroup.closure (Set.range F) ≤ Subgroup.centralizer (Set.range (Equiv.mulLeft : K → Equiv.Perm K)) := by
+      rw [Subgroup.closure_le]
+      rintro _ ⟨i, rfl⟩
+      apply Subgroup.mem_centralizer_iff.mpr
+      rintro _ ⟨x, rfl⟩
+      exact Equiv.ext fun y => (mul_assoc x y (e i).val).symm
+    have hgR : R k = g := by
+      apply Equiv.ext
+      intro x
+      have h := (Subgroup.mem_centralizer_iff.mp (sub hg)) (Equiv.mulLeft x) (Set.mem_range_self x)
+      have hx := congrArg (fun p : Equiv.Perm K => p 1) h
+      change x * g 1 = g (x * 1) at hx
+      change x * k = g x
+      simpa only [hk, mul_one] using hx
+    exact hgR.symm ▸ hg
+  refine ⟨F, edges, cover, R, mem, ?_, ?_, ⟨(e 0).val, rfl⟩, ⟨(e 1).val, rfl⟩⟩
+  · intro x y
+    exact ⟨x⁻¹ * y, mul_inv_cancel_left x y, fun j hj => by
+      change x * j = y at hj
+      rw [← hj, inv_mul_cancel_left]⟩
+  · exact ⟨1, Equiv.ext fun x => mul_one x⟩
+
+end FaberTransport
+
+#print axioms FaberTransport.sharp_of_regular_chart
+
+
+namespace FaberTwoOrbits
+
+variable {K V : Type*} [Group K] [Fintype K] [MulAction K V]
+
+/-- Faber's conclusion for any regular subgroup of automorphisms. -/
+theorem sharp_of_regular_action [Nonempty V] (E : V → V → Prop)
+    (invariant : ∀ (k : K) v w, E (k • v) (k • w) ↔ E v w)
+    (free : ∀ (k : K) (v : V), k • v = v → k = 1)
+    (trans : ∀ v w : V, ∃ k : K, k • v = w)
+    (out : ∀ v, {w | E v w}.ncard = 2) (reach : ∀ v w, Relation.ReflTransGen E v w) :
+    FaberTransport.AdmitsSharp E := by
+  let o : V := Classical.choice ‹Nonempty V›
+  obtain ⟨c, hc⟩ := regularOrbitCoordinates o free (trans o)
+  obtain ⟨invE, degE, reachE⟩ := regularChartEdgeHypotheses c hc E invariant out reach
+  exact FaberTransport.transport c E
+    (FaberTransport.sharp_of_regular_chart _ invE degE reachE)
+
+/-- Faber's conclusion for any semiregular subgroup of automorphisms with
+exactly two orbits. It constructs the permutation factors as well as the
+vertex-indexed sharp family. -/
+theorem sharp_of_two_free_orbits [Fintype V] (E : V → V → Prop)
+    (invariant : ∀ (k : K) v w, E (k • v) (k • w) ↔ E v w)
+    (free : ∀ (k : K) (v : V), k • v = v → k = 1)
+    (orbits : MulAction.orbitRel.Quotient K V ≃ Bool)
+    (trans : ∀ v w, ∃ p : Equiv.Perm V, p v = w ∧ ∀ x y, E (p x) (p y) ↔ E x y)
+    (out : ∀ v, {w | E v w}.ncard = 2) (loopless : ∀ v, ¬ E v v)
+    (reach : ∀ v w, Relation.ReflTransGen E v w) : FaberTransport.AdmitsSharp E := by
+  obtain ⟨c, hc⟩ := orbitCoordinates orbits free
+  have ind := indegree_of_vertexTransitive E trans 2 out
+  obtain ⟨invE, outE, inE, loopsE, reachE⟩ :=
+    orbitChartEdgeHypotheses c hc E invariant out ind loopless reach
+  exact FaberTransport.transport c E (sharp_of_two_orbit_chart _ invE outE inE loopsE reachE)
+
+end FaberTwoOrbits
+
+#print axioms FaberTwoOrbits.sharp_of_regular_action
+#print axioms FaberTwoOrbits.sharp_of_two_free_orbits
