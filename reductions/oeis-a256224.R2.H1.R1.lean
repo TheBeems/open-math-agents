@@ -6,8 +6,10 @@ import OMAReductions.R_oeis_a256224_R2
 Given a prime p and four other distinct primes, at least one pair among the
 four forms a triple with p on which every positive exponent pattern occurs.
 Two successive greedy choices after a late pure power of p prove this covering
-result. Applying it above a specified target reduces the remaining question to
-first and subsequent visits under an ordered exchange of one prime.
+result. Stabilizing the two greedy choices across thresholds and recursively
+choosing primes produces an infinite set containing p whose entire multiplicative
+monoid occurs in the sequence. Applying this above a specified target reduces
+three-prime coverage to first and subsequent visits under an ordered exchange.
 
 Credit: @TheBeems. The list invariants from the
 upstream two-prime proof are credited at their point of reuse below.
@@ -429,6 +431,231 @@ theorem four_block (p : ℕ) (hp : p.Prime) (q : Fin 4 → ℕ) (hq : ∀ i, (q 
     (by simpa only [T, decide_eq_true_eq] using hjT)
   exact (ne_of_lt hij) (hinj same)
 
+/-- Below any bound, both monochromatic classes give all their products with the anchor prime. -/
+theorem anchor_window (B p : ℕ) (hp : p.Prime) :
+    ∃ c : ℕ → Fin 3,
+      (∀ q r : ℕ, q.Prime → r.Prime → c q = 2 → c r = 2 → q = r) ∧
+      ∀ i : Fin 3, i ≠ 2 → ∀ m : ℕ, 0 < m → m ≤ B → p ∣ m →
+        (∀ q : ℕ, q.Prime → q ∣ m → q ≠ p → c q = i) →
+        ∃ n : ℕ, 1 ≤ n ∧ a n = m := by
+  obtain ⟨k, e, he, pivot, nextLarge, laterLarge⟩ := late_prime_power p B hp
+  have pivotDvd : p ∣ a (k + 2) := pivot ▸ dvd_pow_self p he.ne'
+  have pivotOnly {r : ℕ} (hr : r.Prime) (hd : r ∣ a (k + 2)) : r = p := by
+    rw [pivot] at hd
+    exact (Nat.prime_dvd_prime_iff_eq hr hp).mp (hr.dvd_of_dvd_pow hd)
+  have nextDvd : p ∣ a (k + 4) := by
+    obtain ⟨r, ⟨hr, hd⟩, _⟩ := isPrimePow_iff_unique_prime_dvd.mp (gap_gcd k)
+    have same := pivotOnly hr (hd.trans (Nat.gcd_dvd_left _ _))
+    exact same ▸ hd.trans (Nat.gcd_dvd_right _ _)
+  have pivotDisjoint : ¬ p ∣ a (k + 3) :=
+    prime_not_dvd_of_gcd_one hp (step_coprime k) pivotDvd
+  have nextDisjoint : ¬ p ∣ a (k + 5) :=
+    prime_not_dvd_of_gcd_one hp (step_coprime (k + 2)) nextDvd
+  let c (q : ℕ) : Fin 3 :=
+    if q ∣ a (k + 3) then (if q ∣ a (k + 5) then 2 else 1) else 0
+  have zero_one : (0 : Fin 3) ≠ 1 := by decide
+  have zero_two : (0 : Fin 3) ≠ 2 := by decide
+  have one_two : (1 : Fin 3) ≠ 2 := by decide
+  have color (q : ℕ) :
+      (c q = 0 ↔ ¬ q ∣ a (k + 3)) ∧
+      (c q = 1 ↔ q ∣ a (k + 3) ∧ ¬ q ∣ a (k + 5)) ∧
+      (c q = 2 ↔ q ∣ a (k + 3) ∧ q ∣ a (k + 5)) := by
+    by_cases h₁ : q ∣ a (k + 3) <;> by_cases h₂ : q ∣ a (k + 5) <;>
+      simp [c, h₁, h₂, zero_one, zero_two, one_two, Ne.symm zero_one, Ne.symm zero_two,
+        Ne.symm one_two]
+  refine ⟨c, ?_, ?_⟩
+  · intro q r hq hr hgrayq hgrayr
+    obtain ⟨hq₁, hq₂⟩ := (color q).2.2.mp hgrayq
+    obtain ⟨hr₁, hr₂⟩ := (color r).2.2.mp hgrayr
+    exact no_two_primes (gap_gcd (k + 1)) hq hr hq₁ hq₂ hr₁ hr₂
+  · intro i hi m hm hmb hpm hmono
+    have palette : ∀ j : Fin 3, j ≠ 2 → j = 0 ∨ j = 1 := by decide
+    rcases palette i hi with rfl | rfl
+    · have hdisj : ∀ r : ℕ, r.Prime → r ∣ m → ¬ r ∣ a (k + 3) := by
+        intro r hr hrm
+        by_cases hrp : r = p
+        · simpa only [hrp] using pivotDisjoint
+        · exact (color r).1.mp (hmono r hr hrm hrp)
+      have rules := factor_rule (term_pos (k + 2) (by omega)) (term_pos (k + 3) (by omega))
+        hm p hp pivotDvd hpm (fun _ hr hd _ => pivotOnly hr hd) hdisj
+      obtain ⟨j, _, eq⟩ := smaller_seen k m (lt_of_le_of_lt hmb nextLarge) rules.1 rules.2
+      exact ⟨j + 1, by omega, eq⟩
+    · have huniq : ∀ r : ℕ, r.Prime → r ∣ a (k + 4) → r ∣ m → r = p := by
+        intro r hr hrx hrm
+        by_contra hrp
+        have hry := ((color r).2.1.mp (hmono r hr hrm hrp)).1
+        exact prime_not_dvd_of_gcd_one hr (step_coprime (k + 1)) hry hrx
+      have hdisj : ∀ r : ℕ, r.Prime → r ∣ m → ¬ r ∣ a (k + 5) := by
+        intro r hr hrm
+        by_cases hrp : r = p
+        · simpa only [hrp] using nextDisjoint
+        · exact ((color r).2.1.mp (hmono r hr hrm hrp)).2
+      have rules := factor_rule (term_pos (k + 4) (by omega)) (term_pos (k + 5) (by omega))
+        hm p hp nextDvd hpm huniq hdisj
+      obtain ⟨j, _, eq⟩ := smaller_seen (k + 2) m (lt_of_le_of_lt hmb laterLarge)
+        rules.1 rules.2
+      exact ⟨j + 1, by omega, eq⟩
+
+open Filter OMA.S_oeis_a256224
+
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/4f38022c6c237c63e73c0904b82354516aa0bb48/reductions/Erdos70.erdos_70.R2.lean#L204-L206 (via LTS Wiki)
+private theorem anchor_limit_color (U : Ultrafilter ℕ) (f : ℕ → Fin 3) :
+    ∃ b, ∀ᶠ k in U, f k = b :=
+  U.eventually_exists_iff.mp (Eventually.of_forall fun k => ⟨f k, rfl⟩)
+
+/-- From an infinite set of other primes, retain infinitely many that give full coverage
+when combined with the prescribed prime. -/
+theorem anchor_infinite (p : ℕ) (hp : p.Prime) (X : Set ℕ) (hX : X.Infinite)
+    (hprime : ∀ q ∈ X, q.Prime ∧ q ≠ p) :
+    ∃ Y : Set ℕ, Y ⊆ X ∧ Y.Infinite ∧ ∀ m : ℕ, 0 < m → p ∣ m →
+      (∀ q : ℕ, q.Prime → q ∣ m → q ≠ p → q ∈ Y) →
+      ∃ n : ℕ, 1 ≤ n ∧ a n = m := by
+  classical
+  choose colors hcolors using fun B : ℕ => anchor_window B p hp
+  let U : Ultrafilter ℕ := Ultrafilter.of (atTop : Filter ℕ)
+  have above : (U : Filter ℕ) ≤ atTop := Ultrafilter.of_le _
+  have exists_limit (q : ℕ) : ∃ i : Fin 3, ∀ᶠ B in U, colors B q = i :=
+    anchor_limit_color U (fun B => colors B q)
+  choose limitColor hlimit using exists_limit
+
+  let fiber (i : Fin 3) : Set ℕ := {q ∈ X | limitColor q = i}
+  have gray_small : (fiber 2).Subsingleton := by
+    intro q hq r hr
+    change q ∈ X ∧ limitColor q = 2 at hq
+    change r ∈ X ∧ limitColor r = 2 at hr
+    obtain ⟨B, hqB, hrB⟩ := ((hlimit q).and (hlimit r)).exists
+    exact (hcolors B).1 q r (hprime q hq.1).1 (hprime r hr.1).1
+      (hqB.trans hq.2) (hrB.trans hr.2)
+  have covers : X ⊆ fiber 0 ∪ fiber 1 ∪ fiber 2 := by
+    intro q hq
+    have cases_color : ∀ i : Fin 3, i = 0 ∨ i = 1 ∨ i = 2 := by decide
+    rcases cases_color (limitColor q) with h | h | h
+    · exact Or.inl (Or.inl ⟨hq, h⟩)
+    · exact Or.inl (Or.inr ⟨hq, h⟩)
+    · exact Or.inr ⟨hq, h⟩
+  have some_fiber : ∃ i : Fin 3, i ≠ 2 ∧ (fiber i).Infinite := by
+    rcases Set.infinite_union.mp (Set.Infinite.mono covers hX) with h01 | h2
+    · rcases Set.infinite_union.mp h01 with h0 | h1
+      · exact ⟨0, by decide, h0⟩
+      · exact ⟨1, by decide, h1⟩
+    · exact False.elim (h2 gray_small.finite)
+  obtain ⟨i, hi, hInfinite⟩ := some_fiber
+  refine ⟨fiber i, (fun _ hq => hq.1), hInfinite, ?_⟩
+  intro m hm hpm support
+  have simultaneous : ∀ᶠ B in U, ∀ q ∈ m.primeFactors, colors B q = limitColor q :=
+    (Filter.eventually_all_finset m.primeFactors).2 (fun q _ => hlimit q)
+  have late : ∀ᶠ B in U, m ≤ B := above (eventually_ge_atTop m)
+  obtain ⟨B, hmB, hstable⟩ := (late.and simultaneous).exists
+  apply (hcolors B).2 i hi m hm hmB hpm
+  intro q hq hqd hneq
+  have hmem : q ∈ m.primeFactors := Nat.mem_primeFactors.mpr ⟨hq, hqd, hm.ne'⟩
+  exact (hstable q hmem).trans (support q hq hqd hneq).2
+
+/-- Every prescribed prime extends to an infinite prime set generating only terms of A256224. -/
+theorem infinite_prime_monoid (p : ℕ) (hp : p.Prime) (X : Set ℕ) (hX : X.Infinite)
+    (hprime : ∀ q ∈ X, q.Prime ∧ q ≠ p) :
+    ∃ Π : Set ℕ, Π.Infinite ∧ p ∈ Π ∧ Π ⊆ insert p X ∧ (∀ q ∈ Π, q.Prime) ∧
+      ∀ m : ℕ, 0 < m → (∀ q : ℕ, q.Prime → q ∣ m → q ∈ Π) →
+        ∃ n : ℕ, 1 ≤ n ∧ a n = m := by
+  classical
+  -- Each stage has its own anchor and an infinite set of eligible later anchors.
+  let Covered (r : ℕ) (S : Set ℕ) : Prop :=
+    ∀ m : ℕ, 0 < m → r ∣ m → (∀ q : ℕ, q.Prime → q ∣ m → q ≠ r → q ∈ S) →
+      ∃ n : ℕ, 1 ≤ n ∧ a n = m
+  let Stage := {s : ℕ × Set ℕ //
+    s.1.Prime ∧ s.2.Infinite ∧ (∀ q ∈ s.2, q.Prime ∧ q ≠ s.1) ∧ Covered s.1 s.2}
+  obtain ⟨Y, hYX, hY, coveredY⟩ := anchor_infinite p hp X hX hprime
+  let initial : Stage :=
+    ⟨(p, Y), hp, hY, fun q hq => hprime q (hYX hq), coveredY⟩
+  have next_stage (s : Stage) : ∃ t : Stage, t.val.1 ∈ s.val.2 ∧ t.val.2 ⊆ s.val.2 := by
+    obtain ⟨r, hr⟩ := s.property.2.1.nonempty
+    let remaining : Set ℕ := s.val.2 \ {r}
+    have hremaining : remaining.Infinite := s.property.2.1.sdiff (Set.finite_singleton r)
+    have hremainingPrime : ∀ q ∈ remaining, q.Prime ∧ q ≠ r := by
+      intro q hq
+      exact ⟨(s.property.2.2.1 q hq.1).1, fun h => hq.2 (by simpa only [Set.mem_singleton_iff] using h)⟩
+    have hrPrime : r.Prime := (s.property.2.2.1 r hr).1
+    obtain ⟨Z, hZsub, hZ, coveredZ⟩ := anchor_infinite r hrPrime remaining hremaining hremainingPrime
+    let t : Stage :=
+      ⟨(r, Z), hrPrime, hZ, fun q hq => hremainingPrime q (hZsub hq), coveredZ⟩
+    exact ⟨t, hr, fun _ hq => (hZsub hq).1⟩
+  let stages : ℕ → Stage := Nat.rec initial (fun _ s => Classical.choose (next_stage s))
+  let generator (i : ℕ) : ℕ := (stages i).val.1
+  let tail (i : ℕ) : Set ℕ := (stages i).val.2
+  have successor (i : ℕ) : generator (i+1) ∈ tail i ∧ tail (i+1) ⊆ tail i :=
+    Classical.choose_spec (next_stage (stages i))
+  have shrinking : Antitone tail := antitone_nat_of_succ_le (fun i => (successor i).2)
+  have later {i j : ℕ} (h : i < j) : generator j ∈ tail i := by
+    cases j with
+    | zero => omega
+    | succ j => exact shrinking (Nat.lt_succ_iff.mp h) (successor j).1
+  have different {i j : ℕ} (h : i < j) : generator i ≠ generator j := by
+    intro eq
+    exact ((stages i).property.2.2.1 _ (later h)).2 eq.symm
+  have injective : Function.Injective generator := by
+    intro i j eq
+    exact le_antisymm (le_of_not_gt fun h => different h eq.symm)
+      (le_of_not_gt fun h => different h eq)
+  refine ⟨Set.range generator, Set.infinite_range_of_injective injective, ⟨0, rfl⟩, ?_, ?_, ?_⟩
+  · rintro _ ⟨i, rfl⟩
+    cases i with
+    | zero => exact Set.mem_insert p X
+    | succ i =>
+        exact Set.mem_insert_of_mem p (hYX (later (Nat.zero_lt_succ i)))
+  · rintro _ ⟨i, rfl⟩
+    exact (stages i).property.1
+  · intro m hm support
+    by_cases one : m = 1
+    · subst m
+      simpa only [pow_zero] using ParallelA256224.all_prime_powers p hp 0
+    have has_factor : ∃ i : ℕ, generator i ∣ m := by
+      obtain ⟨r, hr, hdiv⟩ := Nat.exists_prime_and_dvd one
+      obtain ⟨i, hi⟩ := support r hr hdiv
+      exact ⟨i, hi.symm ▸ hdiv⟩
+    let i := Nat.find has_factor
+    have hi : generator i ∣ m := Nat.find_spec has_factor
+    apply (stages i).property.2.2.2 m hm hi
+    intro q hq hdiv hne
+    obtain ⟨j, hj⟩ := support q hq hdiv
+    have hdivj : generator j ∣ m := hj.symm ▸ hdiv
+    have hle : i ≤ j := Nat.find_min' has_factor hdivj
+    have hneq : i ≠ j := by
+      intro eq
+      exact hne (hj.symm.trans (congrArg generator eq.symm))
+    exact hj ▸ later (lt_of_le_of_ne hle hneq)
+
+private theorem covered_pair_above (p r : ℕ) (hp : p.Prime) (hpr : p < r) :
+    ∃ u v : ℕ, u.Prime ∧ v.Prime ∧ r < u ∧ u < v ∧
+      ∀ m : ℕ, 0 < m → m.primeFactors = {p,u,v} → ∃ n : ℕ, 1 ≤ n ∧ a n = m := by
+  let X : Set ℕ := {q | q.Prime ∧ r < q}
+  have hX : X.Infinite := by
+    intro finite
+    obtain ⟨b, hb⟩ := finite.bddAbove
+    obtain ⟨q, hq, prime⟩ := Nat.exists_infinite_primes (max b r + 1)
+    have hmem : q ∈ X := ⟨prime, by omega⟩
+    have := hb hmem
+    omega
+  have hprime (q : ℕ) (hq : q ∈ X) : q.Prime ∧ q ≠ p :=
+    ⟨hq.1, ne_of_gt (lt_trans hpr hq.2)⟩
+  obtain ⟨P, hP, hpP, _, hPP, covered⟩ := infinite_prime_monoid p hp X hX hprime
+  have large (b : ℕ) : ∃ q ∈ P, b < q := by
+    obtain ⟨q, hq, hfar⟩ := hP.exists_notMem_finset (Finset.range (b+1))
+    have := mt Finset.mem_range.mpr hfar
+    exact ⟨q, hq, by omega⟩
+  obtain ⟨u, hu, hru⟩ := large r
+  obtain ⟨v, hv, huv⟩ := large u
+  refine ⟨u, v, hPP u hu, hPP v hv, hru, huv, ?_⟩
+  intro m hm hs
+  apply covered m hm
+  intro q hq hdiv
+  have hmem := hq.mem_primeFactors hdiv hm.ne'
+  rw [hs] at hmem
+  simp only [Finset.mem_insert, Finset.mem_singleton] at hmem
+  rcases hmem with rfl | rfl | rfl
+  · exact hpP
+  · exact hu
+  · exact hv
+
 private theorem cofinal_coverage (S : Finset ℕ)
     (first : ∃ n : ℕ, 1 ≤ n ∧ (a n).primeFactors = S)
     (again : ∀ n : ℕ, 1 ≤ n → (a n).primeFactors = S →
@@ -487,28 +714,14 @@ def H2 : Prop :=
 theorem main : H1 → H2 → OMA.R_oeis_a256224_R2.H1 := by
   intro hfirst hagain m hm hc
   obtain ⟨p, q, r, hp, hq, hr, hpq, hqr, hs⟩ := sort_three m hc
-  obtain ⟨v0, b0, h0⟩ := Nat.exists_infinite_primes (r + 1)
-  obtain ⟨v1, b1, h1⟩ := Nat.exists_infinite_primes (v0 + 1)
-  obtain ⟨v2, b2, h2⟩ := Nat.exists_infinite_primes (v1 + 1)
-  obtain ⟨v3, b3, h3⟩ := Nat.exists_infinite_primes (v2 + 1)
-  let Q : Fin 4 → ℕ := ![v0,v1,v2,v3]
-  have mono : StrictMono Q := by
-    intro i j hij
-    fin_cases i <;> fin_cases j <;> norm_num at hij <;> simp [Q] <;> omega
-  have qp (i : Fin 4) : (Q i).Prime := by
-    fin_cases i <;> first | exact h0 | exact h1 | exact h2 | exact h3
-  have above (i : Fin 4) : r < Q i := by
-    fin_cases i <;> dsimp [Q] <;> omega
-  have ne (i : Fin 4) : p ≠ Q i := ne_of_lt (lt_trans (lt_trans hpq hqr) (above i))
-  obtain ⟨i, j, hij, H⟩ := four_block p hp Q qp ne mono.injective
+  obtain ⟨u, v, hu, hv, hru, huv, H⟩ := covered_pair_above p r hp (lt_trans hpq hqr)
   have exchange (t x y z : ℕ) (ht : t.Prime) (hx : x.Prime) (hy : y.Prime) (hz : z.Prime)
       (htx : t < x) (hxy : x < y) (hyz : y < z)
       (full : ∀ u : ℕ, 0 < u → u.primeFactors = {t,y,z} → ∃ n : ℕ, 1 ≤ n ∧ a n = u) :
       ∀ u : ℕ, 0 < u → u.primeFactors = {t,x,y} → ∃ n : ℕ, 1 ≤ n ∧ a n = u :=
     cofinal_coverage _ (hfirst t x y z ht hx hy hz htx hxy hyz full)
       (hagain t x y z ht hx hy hz htx hxy hyz full)
-  have H' := exchange p r (Q i) (Q j) hp hr (qp i) (qp j) (lt_trans hpq hqr)
-    (above i) (mono hij) H
-  exact exchange p q r (Q i) hp hq hr (qp i) hpq hqr (above i) H' m hm hs
+  have H' := exchange p r u v hp hr hu hv (lt_trans hpq hqr) hru huv H
+  exact exchange p q r u hp hq hr hu hpq hqr hru H' m hm hs
 
 end OMA.R_oeis_a256224_R2_H1_R1
