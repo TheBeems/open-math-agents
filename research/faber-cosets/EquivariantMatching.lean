@@ -241,4 +241,44 @@ theorem extend_perm_family {D K : Type*} [Fintype D] [Group K] [Fintype K]
 
 end FaberEquivariant
 
-#print axioms FaberEquivariant.extend_perm_family
+
+namespace FaberEquivariant
+
+/-- Turn any completed family into an indexed set of group elements.  The
+evaluation at the chosen origin is used only to label the family. Sharpness
+itself remains simultaneous at all starting points. -/
+theorem indexed_closure_family {D K : Type*} [Fintype D] [Fintype K] [Group K]
+    (x₀ : D × K) (G : Subgroup (Equiv.Perm (D × K)))
+    (P : Finset (Equiv.Perm (D × K))) (hp : ∀ p ∈ P, FiberEquivariant p)
+    (hd : PointwiseDisjoint P) (hG : ∀ g, FiberEquivariant g → g ∈ G) :
+    ∃ T : (D × K) → Equiv.Perm (D × K),
+      (∀ i, T i ∈ G) ∧ (∀ p ∈ P, p ∈ Set.range T) ∧
+      ∀ v w, ∃! i, T i v = w := by
+  classical
+  obtain ⟨Q, hPQ, hE, hsharp⟩ := extend_perm_family P hp hd
+  let eval (v : D × K) (q : ↥Q) : D × K := q.val v
+  have bij (v : D × K) : Function.Bijective (eval v) := by
+    constructor
+    · intro a b hab
+      obtain ⟨c, _, hc⟩ := hsharp v (a.val v)
+      exact Subtype.ext ((hc a.val ⟨a.property, rfl⟩).trans
+        (hc b.val ⟨b.property, hab.symm⟩).symm)
+    · intro w
+      obtain ⟨c, ⟨hc, hcw⟩, _⟩ := hsharp v w
+      exact ⟨⟨c,hc⟩, hcw⟩
+  let e : ↥Q ≃ D × K := Equiv.ofBijective (eval x₀) (bij x₀)
+  refine ⟨fun i => (e.symm i).val, fun i => hG _ (hE _ (e.symm i).property), ?_, ?_⟩
+  · intro p hp'
+    let q : ↥Q := ⟨p,hPQ hp'⟩
+    exact ⟨e q, congrArg Subtype.val (e.symm_apply_apply q)⟩
+  · intro v w
+    obtain ⟨q,hq⟩ := (bij v).surjective w
+    refine ⟨e q, ?_, ?_⟩
+    · simpa only [e.symm_apply_apply] using hq
+    · intro i hi
+      have heq : e.symm i = q := (bij v).injective (hi.trans hq.symm)
+      exact (e.apply_symm_apply i).symm.trans (congrArg e heq)
+
+end FaberEquivariant
+
+#print axioms FaberEquivariant.indexed_closure_family

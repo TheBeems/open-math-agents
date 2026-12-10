@@ -44,6 +44,16 @@ def rep (x : V) (k : Fin 5) : Fin 5 := index (reps[x.val]?.getD #[]) k.val
 private def h : Fin 5 → Fin 5 := ${fn(graph.h)}
 private def s : Fin 5 → Fin 5 := ![1,2,3,4,0]
 
+/-- Every row is an even permutation in inversion notation, and different rows
+give different right H-orbits. There are 60 even permutations on five symbols
+and each H-orbit has two elements, so these 30 orbits exhaust the quotient. -/
+theorem coset_table :
+    (∀ x i j, rep x i = rep x j → i = j) ∧
+    (∀ x, ((Finset.univ : Finset (Fin 5 × Fin 5)).filter
+      (fun p => p.1 < p.2 ∧ rep x p.2 < rep x p.1)).card % 2 = 0) ∧
+    (∀ x y (b : Bool), (∀ k, rep x k = rep y ((if b then h else id) k)) → x = y) := by
+  decide
+
 /-- Definition 2.3 on vertices gH, with the two edges represented by gs and ghs. -/
 def edge (x y : V) : Prop := ∃ i j : Bool, ∀ k : Fin 5,
   rep y k = rep x ((if i then h else id) (s ((if j then h else id) k)))
