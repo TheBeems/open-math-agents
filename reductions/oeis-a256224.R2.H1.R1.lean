@@ -315,121 +315,10 @@ theorem same_rule {x y m z : ℕ} (hm : 0 < m) (hz : 0 < z)
     rw [hc] at h₁
     exact hl.not_dvd_one h₁
 
-set_option maxRecDepth 10000 in
-set_option maxHeartbeats 600000 in
-private theorem four_cover (Y T : Fin 4 → Bool) :
-    (∀ i j : Fin 4, i < j → Y i = true ∨ Y j = true) →
-    (∀ i j : Fin 4, i < j → Y i = true → Y j = true → T i = true ∨ T j = true) →
-    ∃ i j : Fin 4, i < j ∧ Y i = true ∧ Y j = true ∧ T i = true ∧ T j = true := by
-  have table : ∀ Y T : Fin 4 → Bool,
-      (∀ i j : Fin 4, i < j → Y i = true ∨ Y j = true) →
-      (∀ i j : Fin 4, i < j → Y i = true → Y j = true → T i = true ∨ T j = true) →
-      ∃ i j : Fin 4, i < j ∧ Y i = true ∧ Y j = true ∧ T i = true ∧ T j = true := by
-    decide +kernel
-  exact table Y T
-
 private theorem prime_not_dvd_of_gcd_one {r x y : ℕ} (hr : r.Prime)
     (hxy : Nat.gcd x y = 1) (hx : r ∣ x) : ¬ r ∣ y := by
   intro hy
   exact hr.not_dvd_one (hxy ▸ Nat.dvd_gcd hx hy)
-
-private theorem triple_prime_divisor {r m p u v : ℕ} (hm : 0 < m)
-    (hs : m.primeFactors = {p, u, v}) (hr : r.Prime) (hd : r ∣ m) :
-    r = p ∨ r = u ∨ r = v := by
-  have hi := hr.mem_primeFactors hd hm.ne'
-  rw [hs] at hi
-  simpa only [Finset.mem_insert, Finset.mem_singleton] using hi
-
-theorem four_block (p : ℕ) (hp : p.Prime) (q : Fin 4 → ℕ) (hq : ∀ i, (q i).Prime)
-    (_hne : ∀ i, p ≠ q i) (hinj : Function.Injective q) :
-    ∃ i j : Fin 4, i < j ∧ ∀ m : ℕ, 0 < m → m.primeFactors = {p, q i, q j} →
-      ∃ n : ℕ, 1 ≤ n ∧ a n = m := by
-  classical
-  by_contra fails
-  have bad (i j : Fin 4) (hij : i < j) : ∃ m : ℕ,
-      0 < m ∧ m.primeFactors = {p, q i, q j} ∧ ∀ n ≥ 1, a n ≠ m := by
-    by_contra none
-    apply fails
-    refine ⟨i, j, hij, ?_⟩
-    intro m hm hs
-    by_contra missing
-    exact none ⟨m, hm, hs, fun n hn h => missing ⟨n, hn, h⟩⟩
-  let badValue (ij : Fin 4 × Fin 4) : ℕ :=
-    if h : ij.1 < ij.2 then Classical.choose (bad ij.1 ij.2 h) else 0
-  let B := (Finset.univ : Finset (Fin 4 × Fin 4)).sup badValue
-  have bad_spec (i j : Fin 4) (hij : i < j) :
-      0 < badValue (i, j) ∧ (badValue (i, j)).primeFactors = {p, q i, q j} ∧
-      ∀ n ≥ 1, a n ≠ badValue (i, j) := by
-    simpa only [badValue, dif_pos hij] using Classical.choose_spec (bad i j hij)
-  have bad_le (i j : Fin 4) : badValue (i, j) ≤ B :=
-    Finset.le_sup (f := badValue) (Finset.mem_univ (i, j))
-  obtain ⟨k, e, he, pivot, nextLarge, laterLarge⟩ := late_prime_power p B hp
-  have pivotDvd : p ∣ a (k+2) := pivot ▸ dvd_pow_self p he.ne'
-  have pivotOnly {r : ℕ} (hr : r.Prime) (hd : r ∣ a (k+2)) : r = p := by
-    rw [pivot] at hd
-    exact (Nat.prime_dvd_prime_iff_eq hr hp).mp (hr.dvd_of_dvd_pow hd)
-  have nextDvd : p ∣ a (k+4) := by
-    obtain ⟨r, d, hr, hd, heq⟩ := (isPrimePow_nat_iff _).mp (gap_gcd k)
-    have hrg : r ∣ Nat.gcd (a (k+2)) (a (k+4)) := heq ▸ dvd_pow_self r hd.ne'
-    have same := pivotOnly hr (hrg.trans (Nat.gcd_dvd_left _ _))
-    rw [same] at hrg
-    exact hrg.trans (Nat.gcd_dvd_right _ _)
-  have nextCoprime : Nat.gcd (a (k+3)) (a (k+4)) = 1 := step_coprime (k+1)
-  have pivotDisjoint : ¬ p ∣ a (k+3) := prime_not_dvd_of_gcd_one hp (step_coprime k) pivotDvd
-  have nextDisjoint : ¬ p ∣ a (k+5) := prime_not_dvd_of_gcd_one hp (step_coprime (k+2)) nextDvd
-  have first_cover (i j : Fin 4) (hij : i < j) :
-      q i ∣ a (k+3) ∨ q j ∣ a (k+3) := by
-    by_contra none
-    obtain ⟨hm, hs, absent⟩ := bad_spec i j hij
-    have hpm : p ∣ badValue (i, j) := Nat.dvd_of_mem_primeFactors (by simp [hs])
-    have hdisj : ∀ r : ℕ, r.Prime → r ∣ badValue (i, j) → ¬ r ∣ a (k+3) := by
-      intro r hr hdr
-      rcases triple_prime_divisor hm hs hr hdr with rfl | rfl | rfl
-      · exact pivotDisjoint
-      · exact fun h => none (Or.inl h)
-      · exact fun h => none (Or.inr h)
-    have rule := factor_rule (term_pos (k+2) (by omega)) (term_pos (k+3) (by omega))
-      hm p hp pivotDvd hpm (fun _ hr hx _ => pivotOnly hr hx) hdisj
-    have bound := greedy_bound k _ hm absent rule.1 rule.2
-    exact (not_le_of_gt nextLarge) (bound.trans (bad_le i j))
-  have second_cover (i j : Fin 4) (hij : i < j)
-      (hi : q i ∣ a (k+3)) (hj : q j ∣ a (k+3)) :
-      q i ∣ a (k+5) ∨ q j ∣ a (k+5) := by
-    by_contra none
-    obtain ⟨hm, hs, absent⟩ := bad_spec i j hij
-    have hpm : p ∣ badValue (i, j) := Nat.dvd_of_mem_primeFactors (by simp [hs])
-    have huniq : ∀ r : ℕ, r.Prime → r ∣ a (k+4) → r ∣ badValue (i, j) → r = p := by
-      intro r hr hx hm'
-      rcases triple_prime_divisor hm hs hr hm' with rfl | rfl | rfl
-      · rfl
-      · exact (prime_not_dvd_of_gcd_one (hq i) nextCoprime hi hx).elim
-      · exact (prime_not_dvd_of_gcd_one (hq j) nextCoprime hj hx).elim
-    have hdisj : ∀ r : ℕ, r.Prime → r ∣ badValue (i, j) → ¬ r ∣ a (k+5) := by
-      intro r hr hdr
-      rcases triple_prime_divisor hm hs hr hdr with rfl | rfl | rfl
-      · exact nextDisjoint
-      · exact fun h => none (Or.inl h)
-      · exact fun h => none (Or.inr h)
-    have rule := factor_rule (term_pos (k+4) (by omega)) (term_pos (k+5) (by omega))
-      hm p hp nextDvd hpm huniq hdisj
-    have bound := greedy_bound (k+2) _ hm absent rule.1 rule.2
-    exact (not_le_of_gt laterLarge) (bound.trans (bad_le i j))
-  let Y (i : Fin 4) : Bool := decide (q i ∣ a (k+3))
-  let T (i : Fin 4) : Bool := decide (q i ∣ a (k+5))
-  have hY (i j : Fin 4) (hij : i < j) : Y i = true ∨ Y j = true := by
-    simpa only [Y, decide_eq_true_eq] using first_cover i j hij
-  have hT (i j : Fin 4) (hij : i < j) (hi : Y i = true) (hj : Y j = true) :
-      T i = true ∨ T j = true := by
-    simpa only [T, decide_eq_true_eq] using
-      second_cover i j hij (by simpa only [Y, decide_eq_true_eq] using hi)
-        (by simpa only [Y, decide_eq_true_eq] using hj)
-  obtain ⟨i, j, hij, hiY, hjY, hiT, hjT⟩ := four_cover Y T hY hT
-  have same := no_two_primes (gap_gcd (k+1)) (hq i) (hq j)
-    (by simpa only [Y, decide_eq_true_eq] using hiY)
-    (by simpa only [T, decide_eq_true_eq] using hiT)
-    (by simpa only [Y, decide_eq_true_eq] using hjY)
-    (by simpa only [T, decide_eq_true_eq] using hjT)
-  exact (ne_of_lt hij) (hinj same)
 
 /-- Below any bound, both monochromatic classes give all their products with the anchor prime. -/
 theorem anchor_window (B p : ℕ) (hp : p.Prime) :
@@ -496,6 +385,59 @@ theorem anchor_window (B p : ℕ) (hp : p.Prime) :
         rules.1 rules.2
       exact ⟨j + 1, by omega, eq⟩
 
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 600000 in
+private theorem four_ordinary_colors (c : Fin 4 → Fin 3)
+    (hgray : ∀ i j : Fin 4, c i = 2 → c j = 2 → i = j) :
+    ∃ i j : Fin 4, i < j ∧ c i = c j ∧ c i ≠ 2 := by
+  have table : ∀ c : Fin 4 → Fin 3,
+      (∀ i j : Fin 4, c i = 2 → c j = 2 → i = j) →
+      ∃ i j : Fin 4, i < j ∧ c i = c j ∧ c i ≠ 2 := by
+    decide +kernel
+  exact table c hgray
+
+private theorem triple_prime_divisor {r m p u v : ℕ} (hm : 0 < m)
+    (hs : m.primeFactors = {p, u, v}) (hr : r.Prime) (hd : r ∣ m) :
+    r = p ∨ r = u ∨ r = v := by
+  have hi := hr.mem_primeFactors hd hm.ne'
+  rw [hs] at hi
+  simpa only [Finset.mem_insert, Finset.mem_singleton] using hi
+
+theorem four_block (p : ℕ) (hp : p.Prime) (q : Fin 4 → ℕ) (hq : ∀ i, (q i).Prime)
+    (_hne : ∀ i, p ≠ q i) (hinj : Function.Injective q) :
+    ∃ i j : Fin 4, i < j ∧ ∀ m : ℕ, 0 < m → m.primeFactors = {p, q i, q j} →
+      ∃ n : ℕ, 1 ≤ n ∧ a n = m := by
+  classical
+  by_contra fails
+  have bad (i j : Fin 4) (hij : i < j) : ∃ m : ℕ,
+      0 < m ∧ m.primeFactors = {p, q i, q j} ∧ ∀ n ≥ 1, a n ≠ m := by
+    by_contra none
+    apply fails
+    refine ⟨i, j, hij, ?_⟩
+    intro m hm hs
+    by_contra missing
+    exact none ⟨m, hm, hs, fun n hn h => missing ⟨n, hn, h⟩⟩
+  let badValue (ij : Fin 4 × Fin 4) : ℕ :=
+    if h : ij.1 < ij.2 then Classical.choose (bad ij.1 ij.2 h) else 0
+  let B := (Finset.univ : Finset (Fin 4 × Fin 4)).sup badValue
+  obtain ⟨c, hgray, hcover⟩ := anchor_window B p hp
+  obtain ⟨i, j, hij, heq, hord⟩ := four_ordinary_colors (fun i => c (q i))
+    (fun i j hi hj => hinj (hgray (q i) (q j) (hq i) (hq j) hi hj))
+  have badSpec : 0 < badValue (i, j) ∧ (badValue (i, j)).primeFactors = {p, q i, q j} ∧
+      ∀ n ≥ 1, a n ≠ badValue (i, j) := by
+    simpa only [badValue, dif_pos hij] using Classical.choose_spec (bad i j hij)
+  obtain ⟨hm, hs, absent⟩ := badSpec
+  have hmb : badValue (i, j) ≤ B := Finset.le_sup (f := badValue) (Finset.mem_univ (i, j))
+  have hpm : p ∣ badValue (i, j) := Nat.dvd_of_mem_primeFactors (by simp [hs])
+  have hmono (r : ℕ) (hr : r.Prime) (hrm : r ∣ badValue (i, j)) (hrp : r ≠ p) :
+      c r = c (q i) := by
+    rcases triple_prime_divisor hm hs hr hrm with h | h | h
+    · exact (hrp h).elim
+    · exact congrArg c h
+    · exact (congrArg c h).trans heq.symm
+  obtain ⟨n, hn, h⟩ := hcover (c (q i)) hord (badValue (i, j)) hm hmb hpm hmono
+  exact absent n hn h
+
 open Filter OMA.S_oeis_a256224
 
 -- Source: https://github.com/lefttosolve2/open-math-agents/blob/4f38022c6c237c63e73c0904b82354516aa0bb48/reductions/Erdos70.erdos_70.R2.lean#L204-L206 (via LTS Wiki)
@@ -554,8 +496,8 @@ theorem anchor_infinite (p : ℕ) (hp : p.Prime) (X : Set ℕ) (hX : X.Infinite)
 /-- Every prescribed prime extends to an infinite prime set generating only terms of A256224. -/
 theorem infinite_prime_monoid (p : ℕ) (hp : p.Prime) (X : Set ℕ) (hX : X.Infinite)
     (hprime : ∀ q ∈ X, q.Prime ∧ q ≠ p) :
-    ∃ Π : Set ℕ, Π.Infinite ∧ p ∈ Π ∧ Π ⊆ insert p X ∧ (∀ q ∈ Π, q.Prime) ∧
-      ∀ m : ℕ, 0 < m → (∀ q : ℕ, q.Prime → q ∣ m → q ∈ Π) →
+    ∃ P : Set ℕ, P.Infinite ∧ p ∈ P ∧ P ⊆ insert p X ∧ (∀ q ∈ P, q.Prime) ∧
+      ∀ m : ℕ, 0 < m → (∀ q : ℕ, q.Prime → q ∣ m → q ∈ P) →
         ∃ n : ℕ, 1 ≤ n ∧ a n = m := by
   classical
   -- Each stage has its own anchor and an infinite set of eligible later anchors.
