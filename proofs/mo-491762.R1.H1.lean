@@ -52,6 +52,7 @@ theorem diff_product_top (n p q : ℕ) (f g : ℕ → ℤ) (hpq : p + q = n)
               rw [ih n 0 (diff f) g (by omega) hf' hg]
               simp only [Nat.choose_self, Nat.cast_one, Function.iterate_succ_apply, one_mul]
           | succ q =>
+              simp only [Pi.add_apply]
               rw [ih p (q+1) (diff f) g (by omega) hf' hg,
                 ih (p+1) q f (diff g) (by omega) hf hg', Nat.choose_succ_succ]
               simp only [Nat.cast_add, Function.iterate_succ_apply]
@@ -97,8 +98,8 @@ theorem scaled_row_top (m x : ℕ) :
       diff^[2*m] ((m.choose i : ℤ) • (chooseSeq i ^ 2 * chooseSeq j ^ 2)) x =
       ((2*m).factorial : ℤ) * (m.choose i : ℤ)^3
   rw [fwdDiff_iter_const_smul, Pi.smul_apply, smul_eq_mul,
-    diff_product_top (2*m) (2*i) (2*j) _ _ (by omega)
-      (difference_choose_squared i) (difference_choose_squared j),
+    diff_product_top (2*m) (2*i) (2*j) (chooseSeq i ^ 2) (chooseSeq j ^ 2) (by omega)
+      (difference_choose_squared i) (difference_choose_squared j) x,
     diff_chooseSq_top, diff_chooseSq_top]
   have hm : (m.choose i : ℤ) * i.factorial * j.factorial = m.factorial := by
     exact_mod_cast Nat.choose_mul_factorial_mul_factorial him
@@ -203,7 +204,7 @@ private theorem gap_shape (m : ℕ) :
 private theorem cast_double_descFactorial_two (j : ℕ) :
     ((2*j).descFactorial 2 : ℤ) = (2*(j : ℤ)) * (2*(j : ℤ)-1) := by
   cases j with
-  | zero => simp [Nat.descFactorial_succ, Nat.descFactorial_one]
+  | zero => simp [Nat.descFactorial_succ]
   | succ j =>
       rw [Nat.descFactorial_succ (2*(j+1)) 1, Nat.descFactorial_one,
         Nat.cast_mul, Nat.cast_sub (show 1 ≤ 2*(j+1) by omega)]
@@ -391,9 +392,9 @@ private theorem ratio_bounds_step (t x y z : ℚ) (ht : 0 ≤ t) (hy : 0 ≤ y)
     8 * (t + 2) * y ≤ (t + 3) * z ∧ (t + 4) * z ≤ 8 * (t + 3) * y := by
   constructor
   · refine le_of_mul_le_mul_right ?_ (show 0 < t + 3 by positivity)
-    linear_combination recurrence + (t + 2) * previousUpper + 2 * hy
+    linear_combination recurrence.symm + (t + 2) * previousUpper + 2 * hy
   · refine le_of_mul_le_mul_right ?_ (show 0 < (t + 1) * (t + 3)^2 by positivity)
-    linear_combination -(t + 1) * (t + 4) * recurrence +
+    linear_combination (t + 1) * (t + 4) * recurrence +
       ((t + 4) * (t + 2)^2) * previousLower + (5 * t^2 + 16 * t + 8) * hy
 
 /-- Bounds for the next ratio, stated after multiplying by positive denominators. -/

@@ -20,7 +20,7 @@ jobs:
       OMA_CHECK_GIT_SOURCE: '1'
       LTS_BASE: ada95334b6d17e13ed9df28e21e1aa15769a6f40
       PROOF: proofs/mo-491762.R1.H1.lean
-      PROOF_BLOB: 979555fd1b9f39687e5958ff0f0c08e03d311c03
+      PROOF_BLOB: 3fa8886586a4a2f127b3786c9dc4d22b5e0da73c
     defaults:
       run:
         shell: bash
