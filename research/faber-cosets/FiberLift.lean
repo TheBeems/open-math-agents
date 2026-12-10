@@ -42,9 +42,10 @@ theorem lift_translations {V I M : Type*} [AddGroup M] {d : ℕ} (hd : 2 ≤ d)
     have hq : Q j v = x := by
       apply e.injective
       rw [hQ]
-      apply Prod.ext hx.symm
-      change (e v).2 + c (e v).1 j = (e x).2
-      rw [hj, ← add_assoc, add_neg_cancel, zero_add]
+      apply Prod.ext
+      · exact hx.symm
+      · change (e v).2 + c (e v).1 j = (e x).2
+        rw [hj, ← add_assoc, add_neg_cancel, zero_add]
     refine ⟨(i,j), ?_, ?_⟩
     · change (F 0 ^ i.val) (Q j v) = u
       rw [hq, himg]
@@ -85,9 +86,10 @@ def step (w : ZMod d → N) : Equiv.Perm (ZMod d × N) where
   right_inv := by rintro ⟨i,x⟩; simp
 
 private theorem vertical_zero : vertical (0 : ZMod d → N) = 1 := by
-  ext p
-  rcases p with ⟨i,x⟩
-  simp [vertical]
+  apply Equiv.ext
+  rintro ⟨i,x⟩
+  change (i, x + (0 : N)) = (i,x)
+  rw [add_zero]
 
 private theorem vertical_add (f g : ZMod d → N) :
     vertical (f+g) = vertical f * vertical g := by
@@ -107,9 +109,20 @@ private theorem vertical_neg (f : ZMod d → N) :
 /-- All vertical translations that are words in the two matching factors. -/
 def translations (F : Fin 2 → Equiv.Perm (ZMod d × N)) : AddSubgroup (ZMod d → N) where
   carrier := {f | vertical f ∈ Subgroup.closure (Set.range F)}
-  zero_mem' := by rw [vertical_zero]; exact Subgroup.one_mem _
-  add_mem' := by intro f g hf hg; exact vertical_add f g ▸ (Subgroup.closure (Set.range F)).mul_mem hf hg
-  neg_mem' := by intro f hf; exact vertical_neg f ▸ (Subgroup.closure (Set.range F)).inv_mem hf
+  zero_mem' := by
+    change vertical 0 ∈ Subgroup.closure (Set.range F)
+    rw [vertical_zero]
+    exact Subgroup.one_mem _
+  add_mem' := by
+    intro f g hf hg
+    change vertical (f + g) ∈ Subgroup.closure (Set.range F)
+    rw [vertical_add]
+    exact (Subgroup.closure (Set.range F)).mul_mem hf hg
+  neg_mem' := by
+    intro f hf
+    change vertical (-f) ∈ Subgroup.closure (Set.range F)
+    rw [vertical_neg]
+    exact (Subgroup.closure (Set.range F)).inv_mem hf
 
 private theorem conjugate_step (w f : ZMod d → N) :
     (step w)⁻¹ * vertical f * step w = vertical (fun i => f (i+1)) := by
@@ -121,7 +134,7 @@ private theorem conjugate_step (w f : ZMod d → N) :
   abel
 
 theorem conjugate_step_pow (w f : ZMod d → N) (j : ℕ) :
-    ((step w)^j)⁻¹ * vertical f * (step w)^j = vertical (fun i => f (i+j)) := by
+    ((step w)^j)⁻¹ * vertical f * (step w)^j = vertical (fun i : ZMod d => f (i+(j : ZMod d))) := by
   induction j with
   | zero => simp
   | succ j ih =>
@@ -132,20 +145,19 @@ theorem conjugate_step_pow (w f : ZMod d → N) (j : ℕ) :
         rw [ih, conjugate_step]
         apply congrArg vertical
         funext i
-        congr 1
-        push_cast
-        abel
+        apply congrArg f
+        push_cast <;> abel
 
 /-- All cyclic shifts of the voltage difference belong to the vertical subgroup. -/
 theorem shifted_voltage_mem {F : Fin 2 → Equiv.Perm (ZMod d × N)}
     (w δ : ZMod d → N) (hA : F 0 = step w) (hB : F 1 = step w * vertical δ) (j : ℕ) :
-    (fun i => δ (i+j)) ∈ translations F := by
+    (fun i : ZMod d => δ (i+(j : ZMod d))) ∈ translations F := by
   let G := Subgroup.closure (Set.range F)
-  have ha : step w ∈ G := hA ▸ Subgroup.subset_closure (Set.mem_range_self 0)
-  have hb : step w * vertical δ ∈ G := hB ▸ Subgroup.subset_closure (Set.mem_range_self 1)
+  have ha : step w ∈ G := by rw [← hA]; exact Subgroup.subset_closure ⟨0,rfl⟩
+  have hb : step w * vertical δ ∈ G := by rw [← hB]; exact Subgroup.subset_closure ⟨1,rfl⟩
   have hv : vertical δ ∈ G := by simpa only [inv_mul_cancel_left] using G.mul_mem (G.inv_mem ha) hb
   change vertical _ ∈ G
-  rw [← conjugate_step_pow]
+  rw [← conjugate_step_pow w δ j]
   exact G.mul_mem (G.mul_mem (G.inv_mem (G.pow_mem ha j)) hv) (G.pow_mem ha j)
 
 /-- It suffices to find simultaneous representatives for all the fiber
@@ -158,8 +170,8 @@ theorem sharp_of_voltage_representatives {I : Type*} (hd : 2 ≤ d)
     ∃ P : ZMod d × I → Equiv.Perm (ZMod d × N), (∀ i, P i ∈ Subgroup.closure (Set.range F)) ∧
       (∀ v u, ∃! i, P i v = u) ∧ (1 : Equiv.Perm (ZMod d × N)) ∈ Set.range P ∧
       F 0 ∈ Set.range P ∧ F 1 ∈ Set.range P := by
-  apply lift_translations hd F (Equiv.refl _) (fun j => vertical (σ j).val)
-    (fun i j => (σ j).val i) hσ (fun _ _ => rfl) _ (fun j => (σ j).property) j₀ j₁
+  refine lift_translations hd F (Equiv.refl _) (fun j => vertical (σ j).val)
+    (fun i j => (σ j).val i) hσ (fun _ _ => rfl) ?_ (fun j => (σ j).property) j₀ j₁ ?_ ?_
   · intro v
     rw [hA]
     rfl
