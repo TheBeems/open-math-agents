@@ -18,9 +18,9 @@ jobs:
       ELAN_HOME: /mnt/oma/elan
       OMA_FC: /mnt/oma/fc
       OMA_CHECK_GIT_SOURCE: '1'
-      LTS_BASE: cb23ffbe494c2c588e2edae94fef2b6e06cb25e7
+      LTS_BASE: 98e0550d62e8f8df7b0a29efbb093190046c982c
       PROOF: reductions/arxiv-2509.13432.R1.H2.R1.lean
-      PROOF_BLOB: 67d1a0956f2892a2d112aa7a04170ba7bd546fd9
+      PROOF_BLOB: 39d1fc42b302cc84a716cf46ae9466f311506e37
     defaults:
       run:
         shell: bash

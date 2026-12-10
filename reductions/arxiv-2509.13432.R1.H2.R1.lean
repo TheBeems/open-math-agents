@@ -278,6 +278,30 @@ theorem cyclic_sharp_family {n m : ℕ} [NeZero m]
 
 open OMA.S_arxiv_2509_13432
 
+private theorem realize_family {n : ℕ} (hn : 0 < n) {E : Fin n → Fin n → Prop}
+    (hloop : ∀ v, ¬ E v v) (F : Fin 2 → Equiv.Perm (Fin n))
+    (valid : ∀ v i, E v (F i v)) (cover : ∀ v u, E v u → ∃! i, F i v = u)
+    {I : Type*} [Fintype I] (P : I → Equiv.Perm (Fin n))
+    (hP : ∀ i, P i ∈ Subgroup.closure (Set.range F))
+    (sharp : ∀ v u, ∃! i, P i v = u) (one : (1 : Equiv.Perm (Fin n)) ∈ Set.range P)
+    (first : F 0 ∈ Set.range P) (second : F 1 ∈ Set.range P) :
+    ∃ W : Finset (List (Fin 2)), [] ∈ W ∧ (∀ i, [i] ∈ W) ∧
+      ∀ v u, ∃! w, w ∈ W ∧ endpoint F w v = u := by
+  let v : Fin n := ⟨0, hn⟩
+  letI : Nonempty (Fin n) := ⟨v⟩
+  have hnonid (i : Fin 2) : F i ≠ 1 := by
+    intro he
+    exact hloop v (by simpa [he] using valid v i)
+  have hinj : Function.Injective F := by
+    intro i j h
+    obtain ⟨k, _, hk⟩ := cover v (F i v) (valid v i)
+    exact (hk i rfl).trans (hk j (by rw [h])).symm
+  apply words_of_sharp_family F P hP sharp one _ hnonid hinj
+  intro i
+  fin_cases i
+  · exact first
+  · exact second
+
 /-- In the aligned case, find coordinates for the alternating cycles. The first
 alternative describes one cycle, the second several fibres cyclically permuted
 by the first matching. Neither alternative asks for words or an evaluation set. -/
@@ -316,30 +340,6 @@ def H2 : Prop :=
         (∀ i, P i ∈ Subgroup.closure (Set.range F)) ∧
         (∀ v u, ∃! i, P i v = u) ∧ (1 : Equiv.Perm (Fin n)) ∈ Set.range P ∧
         F 0 ∈ Set.range P ∧ F 1 ∈ Set.range P
-
-private theorem realize_family {n : ℕ} (hn : 0 < n) {E : Fin n → Fin n → Prop}
-    (hloop : ∀ v, ¬ E v v) (F : Fin 2 → Equiv.Perm (Fin n))
-    (valid : ∀ v i, E v (F i v)) (cover : ∀ v u, E v u → ∃! i, F i v = u)
-    {I : Type*} [Fintype I] (P : I → Equiv.Perm (Fin n))
-    (hP : ∀ i, P i ∈ Subgroup.closure (Set.range F))
-    (sharp : ∀ v u, ∃! i, P i v = u) (one : (1 : Equiv.Perm (Fin n)) ∈ Set.range P)
-    (first : F 0 ∈ Set.range P) (second : F 1 ∈ Set.range P) :
-    ∃ W : Finset (List (Fin 2)), [] ∈ W ∧ (∀ i, [i] ∈ W) ∧
-      ∀ v u, ∃! w, w ∈ W ∧ endpoint F w v = u := by
-  let v : Fin n := ⟨0, hn⟩
-  letI : Nonempty (Fin n) := ⟨v⟩
-  have hnonid (i : Fin 2) : F i ≠ 1 := by
-    intro he
-    exact hloop v (by simpa [he] using valid v i)
-  have hinj : Function.Injective F := by
-    intro i j h
-    obtain ⟨k, _, hk⟩ := cover v (F i v) (valid v i)
-    exact (hk i rfl).trans (hk j (by rw [h])).symm
-  apply words_of_sharp_family F P hP sharp one _ hnonid hinj
-  intro i
-  fin_cases i
-  · exact first
-  · exact second
 
 theorem main : H1 → H2 → OMA.R_arxiv_2509_13432_R1.H2 := by
   classical
