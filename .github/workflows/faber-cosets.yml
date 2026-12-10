@@ -1,0 +1,45 @@
+name: Faber coset examples and matching certificates
+on:
+  push:
+    branches: [oma/faber-coset-examples-20261210]
+permissions:
+  contents: read
+jobs:
+  lean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: note
+          persist-credentials: false
+          sparse-checkout: research/faber-cosets
+      - uses: actions/checkout@v4
+        with:
+          repository: google-deepmind/formal-conjectures
+          ref: 9097e2f90e66d2f6244209cb1c07f7120d17ec53
+          path: fc
+          persist-credentials: false
+      - name: Fetch pinned Lean and Mathlib
+        working-directory: fc
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          for retry in 1 2 3; do
+            if "$HOME/.elan/bin/lake" exe cache get; then exit 0; fi
+          done
+          exit 1
+      - name: Check the selected source files and their axiom reports
+        working-directory: fc
+        run: |
+          set -uo pipefail
+          status=0
+          for name in A5First; do
+            log="$RUNNER_TEMP/$name.log"
+            lake env lean "$GITHUB_WORKSPACE/note/research/faber-cosets/$name.lean" 2>&1 | tee "$log" || status=1
+            if ! grep -Eq "^'[^']+' (depends on axioms|does not depend on any axioms)" "$log"; then status=1; fi
+            if grep -Eq 'sorryAx|ofReduceBool|ofReduceNat|trustCompiler' "$log"; then status=1; fi
+          done
+          exit "$status"
