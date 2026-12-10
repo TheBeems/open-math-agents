@@ -1,4 +1,4 @@
-import {readFileSync,writeFileSync} from 'node:fs';
+import {existsSync,readFileSync,writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 const get=name=>readFileSync(new URL(name,import.meta.url),'utf8');
 const [graph]=JSON.parse(get('a5-factor-witnesses.json'));
@@ -14,7 +14,8 @@ const e=exponent(x,y),ks=V.map(i=>exponent(0,i));
 assert.equal(c[0]===0,false);
 const rep=graph.cosets, table=xs=>'#[\n  '+xs.map(tab).join(',\n  ')+'\n]';
 const fWord=w=>'['+[...w].reverse().join(',')+']';
-const copied=get('../Words.lean').split('open OMA.S_arxiv_2509_13432')[1].split('end OMA.R_')[0].trim();
+const wordSource=existsSync(new URL('Words.lean.txt',import.meta.url))?'Words.lean.txt':'../Words.lean';
+const copied=get(wordSource).split('open OMA.S_arxiv_2509_13432')[1].split('end OMA.R_')[0].trim();
 const lean=`import Mathlib
 /-!
 Faber, arXiv:2509.13432v2, Definition 2.3 and Example 6.2.

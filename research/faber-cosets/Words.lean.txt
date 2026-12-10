@@ -1,0 +1,113 @@
+import OMAReductions.R_arxiv_2509_13432_R1
+import Mathlib
+
+namespace OMA.R_arxiv_2509_13432_R1_H2_R1
+
+open OMA.S_arxiv_2509_13432
+
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/df2f84311089e48341b6b83fdcdb3197eba3479e/reductions/arxiv-2509.13432.R1.lean#L9-L35 (via LTS Wiki)
+private theorem positive_word {V : Type} [Fintype V] (F : Fin 2 → Equiv.Perm V)
+    {p : Equiv.Perm V} (hp : p ∈ Subgroup.closure (Set.range F)) :
+    ∃ w : List (Fin 2), (w.map F).prod = p := by
+  classical
+  refine Subgroup.closure_induction ?_ ?_ ?_ ?_ hp
+  · intro g hg
+    obtain ⟨i,rfl⟩ := hg
+    exact ⟨[i], by simp⟩
+  · exact ⟨[], rfl⟩
+  · intro g h _ _ hg hh
+    obtain ⟨a,ha⟩ := hg
+    obtain ⟨b,hb⟩ := hh
+    exact ⟨a++b, by simp [ha,hb]⟩
+  · intro g _ hg
+    obtain ⟨a,ha⟩ := hg
+    have hpow (j : ℕ) : ∃ b : List (Fin 2), (b.map F).prod = g^j := by
+      induction j with
+      | zero => exact ⟨[], by simp⟩
+      | succ j hj =>
+        obtain ⟨b,hb⟩ := hj
+        exact ⟨b++a, by simp [hb,ha,pow_succ]⟩
+    have hfinite : IsOfFinOrder g := isOfFinOrder_of_finite g
+    have hInv : g^(orderOf g-1) = g⁻¹ := by
+      have h := hfinite.unit.inv_val
+      change g^(orderOf g-1)*g=1 at h
+      exact eq_inv_of_mul_eq_one_left h
+    simpa only [hInv] using hpow (orderOf g-1)
+
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/df2f84311089e48341b6b83fdcdb3197eba3479e/reductions/arxiv-2509.13432.R3.lean#L90-L96 (via LTS Wiki)
+private theorem endpoint_eq_prod_map {n : ℕ}
+    (F : Fin 2 → Equiv.Perm (Fin n)) (w : List (Fin 2)) (v : Fin n) :
+    endpoint F w v = (w.map F).prod v := by
+  induction w with
+  | nil => rfl
+  | cons i w ih =>
+    show F i (endpoint F w v) = (F i * (w.map F).prod) v
+    rw [Equiv.Perm.mul_apply, ih]
+
+-- Word representatives adapted from @MBimrose's free_words.
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/df2f84311089e48341b6b83fdcdb3197eba3479e/reductions/arxiv-2509.13432.R3.lean#L98-L179 (via LTS Wiki)
+/-- Realize a sharply transitive permutation family by positive words containing the prescribed
+empty and one-letter words. -/
+theorem words_of_sharp_family {n : ℕ} {I : Type*} [Fintype I] [Nonempty (Fin n)]
+    (F : Fin 2 → Equiv.Perm (Fin n)) (P : I → Equiv.Perm (Fin n))
+    (hp : ∀ i, P i ∈ Subgroup.closure (Set.range F))
+    (hsharp : ∀ v u : Fin n, ∃! i, P i v = u)
+    (hone : ∃ i, P i = 1) (hgen : ∀ j, ∃ i, P i = F j)
+    (hnonid : ∀ j, F j ≠ 1) (hdiff : Function.Injective F) :
+    ∃ W : Finset (List (Fin 2)), [] ∈ W ∧ (∀ i, [i] ∈ W) ∧
+      ∀ v u, ∃! w, w ∈ W ∧ endpoint F w v = u := by
+  classical
+  let word (i : I) : List (Fin 2) :=
+    if P i = 1 then []
+    else if P i = F 0 then [0]
+    else if P i = F 1 then [1]
+    else Classical.choose (positive_word F (hp i))
+  have hproduct (i : I) : ((word i).map F).prod = P i := by
+    unfold word
+    by_cases h1 : P i = 1
+    · rw [if_pos h1]
+      simp [h1]
+    · rw [if_neg h1]
+      by_cases h0 : P i = F 0
+      · rw [if_pos h0]
+        simp [h0]
+      · rw [if_neg h0]
+        by_cases hgen1 : P i = F 1
+        · rw [if_pos hgen1]
+          simp [hgen1]
+        · rw [if_neg hgen1]
+          exact Classical.choose_spec (positive_word F (hp i))
+  have heval (i : I) (v : Fin n) : endpoint F (word i) v = P i v := by
+    rw [endpoint_eq_prod_map, hproduct]
+  have hinj : Function.Injective word := by
+    intro i j hij
+    obtain ⟨v⟩ := ‹Nonempty (Fin n)›
+    obtain ⟨q, _, hq⟩ := hsharp v (P i v)
+    have hj : P j v = P i v := by rw [← heval i v, hij, heval]
+    exact (hq i rfl).trans (hq j hj).symm
+  let e : I ↪ List (Fin 2) := ⟨word, hinj⟩
+  let W : Finset (List (Fin 2)) := (Finset.univ : Finset I).map e
+  refine ⟨W, ?_, ?_, ?_⟩
+  · obtain ⟨i, hi⟩ := hone
+    refine Finset.mem_map.mpr ⟨i, Finset.mem_univ _, ?_⟩
+    change word i = []
+    simp [word, hi]
+  · intro j
+    obtain ⟨i, hi⟩ := hgen j
+    refine Finset.mem_map.mpr ⟨i, Finset.mem_univ _, ?_⟩
+    change word i = [j]
+    have hj : j = 0 ∨ j = 1 := by fin_cases j <;> simp
+    rcases hj with rfl | rfl
+    · simp [word, hi, hnonid 0]
+    · have h10 : F 1 ≠ F 0 := fun h => (by decide : (1 : Fin 2) ≠ 0) (hdiff h)
+      simp [word, hi, hnonid 1, h10]
+  · intro v u
+    obtain ⟨i, hi, hui⟩ := hsharp v u
+    refine ⟨word i, ⟨Finset.mem_map.mpr ⟨i, Finset.mem_univ _, rfl⟩, (heval i v).trans hi⟩, ?_⟩
+    rintro w ⟨hw, hwu⟩
+    obtain ⟨j, _, hj⟩ := Finset.mem_map.mp hw
+    change word j = w at hj
+    have hju : P j v = u := by rw [← heval j v, hj]; exact hwu
+    rw [← hj, hui j hju]
+
+end OMA.R_arxiv_2509_13432_R1_H2_R1
