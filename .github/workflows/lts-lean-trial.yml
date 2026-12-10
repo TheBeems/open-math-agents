@@ -1,0 +1,98 @@
+name: LTS Lean trial
+on:
+  push:
+    branches:
+      - oma/check-faber-aligned-20261210
+    paths:
+      - .github/workflows/lts-lean-trial.yml
+      - reductions/arxiv-2509.13432.R1.H2.R1.lean
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ELAN_HOME: /mnt/oma/elan
+      OMA_FC: /mnt/oma/fc
+      OMA_CHECK_GIT_SOURCE: '1'
+      LTS_BASE: cb23ffbe494c2c588e2edae94fef2b6e06cb25e7
+      PROOF: reductions/arxiv-2509.13432.R1.H2.R1.lean
+      PROOF_BLOB: d010c256a35b7b36e059cfe5d325eda9324e1ae9
+    defaults:
+      run:
+        shell: bash
+        working-directory: lts
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: trial
+          persist-credentials: false
+          sparse-checkout: reductions/arxiv-2509.13432.R1.H2.R1.lean
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: lefttosolve2/open-math-agents
+          ref: ${{ env.LTS_BASE }}
+          path: lts
+          persist-credentials: false
+          sparse-checkout: |
+            data
+            tools
+      - name: Verify the exact proof and lint
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$LTS_BASE"
+          trial_file="$GITHUB_WORKSPACE/trial/$PROOF"
+          test "$(git hash-object --no-filters "$trial_file")" = "$PROOF_BLOB"
+          if git cat-file -e "HEAD:$PROOF" 2>/dev/null; then
+            echo "The pinned LTS base already contains this exact proof file."
+            exit 1
+          fi
+          mkdir -p "$(dirname "$PROOF")"
+          cp -- "$trial_file" "$PROOF"
+          prerequisites="$(python3 -I tools/proof_checkout.py --prerequisites "$PROOF")"
+          while IFS= read -r prerequisite; do
+            if [[ -n "$prerequisite" ]] && git cat-file -e "HEAD:$prerequisite" 2>/dev/null; then
+              git --literal-pathspecs restore --ignore-skip-worktree-bits --source=HEAD --worktree -- "$prerequisite"
+            fi
+          done <<< "$prerequisites"
+          printf 'LTS base: %s\nProof blob: %s\n' "$LTS_BASE" "$PROOF_BLOB"
+          python3 -I tools/lint.py "$PROOF" data/catalog.json
+      - name: Fetch the pinned Lean and Mathlib environment
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /mnt/oma
+          sudo chown "$(id -u):$(id -g)" /mnt/oma
+          pin=$(python3 -I -c 'import json; print(json.load(open("data/catalog.json"))["meta"]["upstreamCommit"])')
+          git init -q "$OMA_FC"
+          git -C "$OMA_FC" fetch -q --depth 1 https://github.com/google-deepmind/formal-conjectures "$pin"
+          git -C "$OMA_FC" checkout -q --detach FETCH_HEAD
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          echo "$ELAN_HOME/bin" >> "$GITHUB_PATH"
+          cd "$OMA_FC"
+          for retry in 1 2 3; do
+            if "$ELAN_HOME/bin/lake" exe cache get; then
+              exit 0
+            fi
+          done
+          exit 1
+      - name: Compile the proof and audit its axioms
+        run: |
+          set -euo pipefail
+          if ! tools/check.sh "$PROOF" verdict.json; then
+            cat verdict.json
+            (cd "$OMA_FC" && "$ELAN_HOME/bin/lake" env lean "$GITHUB_WORKSPACE/lts/$PROOF") || true
+            exit 1
+          fi
+          cat verdict.json
+          python3 -I -c 'import json; assert json.load(open("verdict.json"))["verdict"] == "accepted"'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lean-verdict
+          path: lts/verdict.json
+          if-no-files-found: ignore
