@@ -20,7 +20,8 @@ jobs:
           ref: 9097e2f90e66d2f6244209cb1c07f7120d17ec53
           path: fc
           persist-credentials: false
-      - name: Fetch pinned Lean and Mathlib
+      - id: mathlib
+        name: Fetch pinned Lean and Mathlib
         working-directory: fc
         run: |
           set -euo pipefail
@@ -31,15 +32,48 @@ jobs:
             if "$HOME/.elan/bin/lake" exe cache get; then exit 0; fi
           done
           exit 1
-      - name: Check the selected source files and their axiom reports
+      - name: Check the selected source file DoubleCover
+        if: ${{ !cancelled() && steps.mathlib.outcome == 'success' }}
         working-directory: fc
         run: |
-          set -uo pipefail
-          status=0
-          for name in TwoOrbit; do
-            log="$RUNNER_TEMP/$name.log"
-            lake env lean "$GITHUB_WORKSPACE/note/research/faber-cosets/$name.lean" 2>&1 | tee "$log" || status=1
-            if ! grep -Eq "^'[^']+' (depends on axioms|does not depend on any axioms)" "$log"; then status=1; fi
-            if grep -Eq 'sorryAx|ofReduceBool|ofReduceNat|trustCompiler' "$log"; then status=1; fi
-          done
-          exit "$status"
+          set -euo pipefail
+          log="$RUNNER_TEMP/DoubleCover.log"
+          lake env lean "$GITHUB_WORKSPACE/note/research/faber-cosets/DoubleCover.lean" 2>&1 | tee "$log"
+          grep -Eq "^'[^']+' (depends on axioms|does not depend on any axioms)" "$log"
+          if grep -Eq 'sorryAx|ofReduceBool|ofReduceNat|trustCompiler' "$log"; then exit 1; fi
+      - name: Check the selected source file CyclicQuotient
+        if: ${{ !cancelled() && steps.mathlib.outcome == 'success' }}
+        working-directory: fc
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/CyclicQuotient.log"
+          lake env lean "$GITHUB_WORKSPACE/note/research/faber-cosets/CyclicQuotient.lean" 2>&1 | tee "$log"
+          grep -Eq "^'[^']+' (depends on axioms|does not depend on any axioms)" "$log"
+          if grep -Eq 'sorryAx|ofReduceBool|ofReduceNat|trustCompiler' "$log"; then exit 1; fi
+      - name: Check the selected source file CycleSuccessor
+        if: ${{ !cancelled() && steps.mathlib.outcome == 'success' }}
+        working-directory: fc
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/CycleSuccessor.log"
+          lake env lean "$GITHUB_WORKSPACE/note/research/faber-cosets/CycleSuccessor.lean" 2>&1 | tee "$log"
+          grep -Eq "^'[^']+' (depends on axioms|does not depend on any axioms)" "$log"
+          if grep -Eq 'sorryAx|ofReduceBool|ofReduceNat|trustCompiler' "$log"; then exit 1; fi
+      - name: Check the selected source file RegularChart
+        if: ${{ !cancelled() && steps.mathlib.outcome == 'success' }}
+        working-directory: fc
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/RegularChart.log"
+          lake env lean "$GITHUB_WORKSPACE/note/research/faber-cosets/RegularChart.lean" 2>&1 | tee "$log"
+          grep -Eq "^'[^']+' (depends on axioms|does not depend on any axioms)" "$log"
+          if grep -Eq 'sorryAx|ofReduceBool|ofReduceNat|trustCompiler' "$log"; then exit 1; fi
+      - name: Check the selected source file A5Second
+        if: ${{ !cancelled() && steps.mathlib.outcome == 'success' }}
+        working-directory: fc
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/A5Second.log"
+          lake env lean "$GITHUB_WORKSPACE/note/research/faber-cosets/A5Second.lean" 2>&1 | tee "$log"
+          grep -Eq "^'[^']+' (depends on axioms|does not depend on any axioms)" "$log"
+          if grep -Eq 'sorryAx|ofReduceBool|ofReduceNat|trustCompiler' "$log"; then exit 1; fi

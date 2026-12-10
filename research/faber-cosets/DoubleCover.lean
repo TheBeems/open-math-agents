@@ -169,7 +169,7 @@ def pairMap (τ : G) (square : τ * τ = 1) (central : ∀ g : G, Commute g τ) 
 theorem pairMap_equivariant (τ : G) (square : τ * τ = 1) (central : ∀ g : G, Commute g τ)
     (g : G) (x : V) :
     Quotient.mk (pairSetoid τ square) (g • x) =
-      pairMap τ square central g • Quotient.mk (pairSetoid τ square) x := rfl
+      pairMap (V := V) τ square central g • Quotient.mk (pairSetoid τ square) x := rfl
 
 theorem pairMap_involution (τ : G) (square : τ * τ = 1) (central : ∀ g : G, Commute g τ) :
     pairMap (V := V) τ square central τ = 1 := by
