@@ -20,7 +20,7 @@ jobs:
       OMA_CHECK_GIT_SOURCE: '1'
       LTS_BASE: ada95334b6d17e13ed9df28e21e1aa15769a6f40
       PROOF: proofs/mo-491762.R1.H1.lean
-      PROOF_BLOB: 24b968df3cede478e2f5068996464470cdae29f1
+      PROOF_BLOB: 979555fd1b9f39687e5958ff0f0c08e03d311c03
     defaults:
       run:
         shell: bash
@@ -85,6 +85,7 @@ jobs:
           set -euo pipefail
           if ! tools/check.sh "$PROOF" verdict.json; then
             cat verdict.json
+            (cd "$OMA_FC" && "$ELAN_HOME/bin/lake" env lean "$GITHUB_WORKSPACE/lts/$PROOF") || true
             exit 1
           fi
           cat verdict.json

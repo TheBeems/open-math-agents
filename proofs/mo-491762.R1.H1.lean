@@ -65,11 +65,12 @@ private theorem diff_chooseSq_top (i x : ℕ) :
     simpa only [chooseSeq, Nat.add_zero, Nat.choose_zero_right, Nat.cast_one] using
       fwdDiff_iter_choose 0 i
   rw [pow_two, diff_product_top (2*i) i i _ _ (by omega)
-    (difference_choose i) (difference_choose i), hi] <;> ring
+    (difference_choose i) (difference_choose i), hi]
+  ring
 
 def franel (m : ℕ) : ℤ := ∑ i ∈ range (m+1), (m.choose i : ℤ)^3
 
-abbrev row (i : ℕ) (x : ℕ) : ℤ := (a x).coeff i
+noncomputable abbrev row (i : ℕ) (x : ℕ) : ℤ := (a x).coeff i
 
 theorem scaled_row_top (m x : ℕ) :
     (m.factorial : ℤ)^2 * diff^[2*m] (row m) x = ((2*m).factorial : ℤ) * franel m := by
@@ -77,18 +78,21 @@ theorem scaled_row_top (m x : ℕ) :
       ∑ i ∈ range (m+1),
         (m.choose i : ℤ) • (chooseSeq i ^ 2 * chooseSeq (m-i) ^ 2) := by
     funext y
-    rw [row_coefficient, sum_apply]
+    change (a y).coeff m = _
+    rw [row_coefficient, Finset.sum_apply]
     apply sum_congr rfl
     intro i _
     change (y.choose i : ℤ)^2 * (y.choose (m-i) : ℤ)^2 * (m.choose i : ℤ) =
       (m.choose i : ℤ) * ((y.choose i : ℤ)^2 * (y.choose (m-i) : ℤ)^2)
     ring
-  rw [hrow, fwdDiff_iter_finsetSum, sum_apply, franel, mul_sum, mul_sum]
+  rw [hrow, fwdDiff_iter_finsetSum, Finset.sum_apply, franel, mul_sum, mul_sum]
   apply sum_congr rfl
   intro i hi
   have him : i ≤ m := Nat.lt_succ_iff.mp (mem_range.mp hi)
   let j := m-i
-  have hij : i + j = m := Nat.add_sub_of_le him
+  have hij : i + j = m := by
+    dsimp [j]
+    omega
   change (m.factorial : ℤ)^2 *
       diff^[2*m] ((m.choose i : ℤ) • (chooseSeq i ^ 2 * chooseSeq j ^ 2)) x =
       ((2*m).factorial : ℤ) * (m.choose i : ℤ)^3
@@ -180,7 +184,7 @@ theorem scaled_top_row_product (i j m s t d : ℕ) (hm : i + j = m)
     rw [hrowi, zero_mul, difference_zero, Pi.zero_apply, hfactor]
     simp
 
-abbrev gap (m : ℕ) (x : ℕ) : ℤ := (a x * a (x+2) - a (x+1)^2).coeff m
+noncomputable abbrev gap (m : ℕ) (x : ℕ) : ℤ := (a x * a (x+2) - a (x+1)^2).coeff m
 
 -- Source: https://github.com/lefttosolve2/open-math-agents/blob/b3f5c77de1cbe1eaa6176b402214266804ad336a/reductions/mo-491762.R1.lean (via LTS Wiki)
 private theorem gap_shape (m : ℕ) :
@@ -191,7 +195,7 @@ private theorem gap_shape (m : ℕ) :
   have det : a n * a (n+2) - a (n+1)^2 =
       a n * ((a (n+2) - a (n+1)) - (a (n+1) - a n)) -
         (a (n+1) - a n) * (a (n+1) - a n) := by ring
-  rw [det, coeff_sub, coeff_mul, coeff_mul, ← sum_sub_distrib, sum_apply]
+  rw [det, coeff_sub, coeff_mul, coeff_mul, ← sum_sub_distrib, Finset.sum_apply]
   apply sum_congr rfl
   intro ij _
   simp [row, diff, fwdDiff, coeff_sub, Function.iterate_succ_apply]
@@ -199,7 +203,7 @@ private theorem gap_shape (m : ℕ) :
 private theorem cast_double_descFactorial_two (j : ℕ) :
     ((2*j).descFactorial 2 : ℤ) = (2*(j : ℤ)) * (2*(j : ℤ)-1) := by
   cases j with
-  | zero => norm_num
+  | zero => simp [Nat.descFactorial_succ, Nat.descFactorial_one]
   | succ j =>
       rw [Nat.descFactorial_succ (2*(j+1)) 1, Nat.descFactorial_one,
         Nat.cast_mul, Nat.cast_sub (show 1 ≤ 2*(j+1) by omega)]
@@ -228,7 +232,7 @@ theorem scaled_gap_top (m : ℕ) (hm : 1 ≤ m) :
     ring
   have hexpand : (m.factorial : ℤ)^2 * diff^[d] (gap m) 0 =
       (d.factorial : ℤ) * ∑ ij ∈ antidiagonal m, w ij * z ij := by
-    rw [gap_shape, fwdDiff_iter_finsetSum, sum_apply, mul_sum, mul_sum]
+    rw [gap_shape, fwdDiff_iter_finsetSum, Finset.sum_apply, mul_sum, mul_sum]
     apply sum_congr rfl
     intro ij hij
     have hs := mem_antidiagonal.mp hij
@@ -242,7 +246,7 @@ theorem scaled_gap_top (m : ℕ) (hm : 1 ≤ m) :
     rw [difference_sub, Pi.sub_apply, mul_sub, hl, hr]
     change (d.factorial : ℤ) * w ij * ((2*ij.2).descFactorial 2 : ℤ) -
         (d.factorial : ℤ) * w ij * (2*(ij.1 : ℤ)) * (2*(ij.2 : ℤ)) = _
-    dsimp [z]
+    dsimp only [z]
     ring
   have hflip : (∑ ij ∈ antidiagonal m, w ij * z ij.swap) =
       ∑ ij ∈ antidiagonal m, w ij * z ij := by
@@ -250,8 +254,9 @@ theorem scaled_gap_top (m : ℕ) (hm : 1 ≤ m) :
       _ = ∑ ij ∈ antidiagonal m, (fun p => w p * z p) ij.swap := by
         apply sum_congr rfl
         intro ij hij
+        change w ij * z ij.swap = w ij.swap * z ij.swap
         rw [hwd ij hij]
-      _ = _ := Finset.Nat.sum_antidiagonal_swap
+      _ = _ := Finset.Nat.sum_antidiagonal_swap (n := m) (f := fun ij => w ij * z ij)
   have havg : (∑ ij ∈ antidiagonal m, w ij * z ij) =
       ∑ ij ∈ antidiagonal m, w ij * k ij := by
     apply mul_left_cancel₀ (show (2 : ℤ) ≠ 0 by decide)
@@ -264,7 +269,9 @@ theorem scaled_gap_top (m : ℕ) (hm : 1 ≤ m) :
         intro ij hij
         have hcast : (ij.1 : ℤ) + (ij.2 : ℤ) = m := by
           exact_mod_cast (mem_antidiagonal.mp hij)
-        dsimp [z, k, Prod.swap]
+        change w ij * (((2*ij.2).descFactorial 2 : ℤ) - 2*(ij.1 : ℤ)*(2*(ij.2 : ℤ))) +
+          w ij * (((2*ij.1).descFactorial 2 : ℤ) - 2*(ij.2 : ℤ)*(2*(ij.1 : ℤ))) =
+            2 * (w ij * (2*(2*(ij.1 : ℤ) - (m : ℤ))^2 - m))
         rw [cast_double_descFactorial_two, cast_double_descFactorial_two, ← hcast]
         ring
   rw [hexpand, havg, Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk]
@@ -282,7 +289,8 @@ theorem franel_pos (n : ℕ) : 0 < franel n := by
   have h : n.choose 0 ^ 3 ≤ franel n :=
     Finset.single_le_sum (f := fun k => n.choose k ^ 3) (fun _ _ => Nat.zero_le _)
       (Finset.mem_range.mpr (by omega : 0 < n + 1))
-  simpa only [Nat.choose_zero_right, one_pow] using h
+  have hOne : 1 ≤ franel n := by simpa only [Nat.choose_zero_right, one_pow] using h
+  omega
 
 private theorem franel_zero : franel 0 = 1 := by decide
 private theorem franel_one : franel 1 = 2 := by decide
@@ -291,7 +299,7 @@ private theorem franel_two : franel 2 = 10 := by decide
 private theorem franel_pos_rat (n : ℕ) : 0 < (franel n : ℚ) := by
   exact_mod_cast franel_pos n
 
--- Source: https://github.com/lefttosolve2/open-math-agents/blob/6927c313df8c93931f50f3404d8af8f024ecf5dd/reductions/oeis-a242169.R1.H3.R1.lean#L137-L218 (via LTS Wiki)
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/6927c313df8c93931f50f3404d8af8f024ecf5dd/reductions/oeis-a242169.R1.H3.R1.lean#L134-L218 (via LTS Wiki)
 -- Credit: @nixhound
 
 -- Telescoping certificate and recurrence adapted from the accepted H1 proof by @julianibarz.
@@ -382,9 +390,9 @@ private theorem ratio_bounds_step (t x y z : ℚ) (ht : 0 ≤ t) (hy : 0 ≤ y)
     (recurrence : (t + 3)^2 * z = (7 * (t + 2) * (t + 3) + 2) * y + 8 * (t + 2)^2 * x) :
     8 * (t + 2) * y ≤ (t + 3) * z ∧ (t + 4) * z ≤ 8 * (t + 3) * y := by
   constructor
-  · apply (mul_le_mul_right₀ (show 0 < t + 3 by positivity)).mp
+  · refine le_of_mul_le_mul_right ?_ (show 0 < t + 3 by positivity)
     linear_combination recurrence + (t + 2) * previousUpper + 2 * hy
-  · apply (mul_le_mul_right₀ (show 0 < (t + 1) * (t + 3)^2 by positivity)).mp
+  · refine le_of_mul_le_mul_right ?_ (show 0 < (t + 1) * (t + 3)^2 by positivity)
     linear_combination -(t + 1) * (t + 4) * recurrence +
       ((t + 4) * (t + 2)^2) * previousLower + (5 * t^2 + 16 * t + 8) * hy
 
@@ -432,6 +440,10 @@ theorem franel_product_le {i j : ℕ} (hij : i ≤ j) :
   have h := (div_le_div_iff₀ (franel_pos_rat i) (franel_pos_rat j)).mp hr
   rw [mul_comm (franel (j + 1) : ℚ)] at h
   exact_mod_cast h
+
+theorem franel_logconvex (n : ℕ) :
+    franel (n + 1)^2 ≤ franel n * franel (n + 2) := by
+  simpa only [pow_two] using (franel_product_le (show n ≤ n + 1 by omega))
 
 /-- Franel products at mirrored indices are larger at greater distances from the centre. -/
 theorem weight_difference_sign (m i : ℕ) (hi : i < m) :
@@ -482,13 +494,16 @@ theorem weighted_positive (m : ℕ) (hm : 0 < m) (w : ℕ → ℤ)
       rw [← Nat.cast_sub hi]
       exact_mod_cast Nat.choose_succ_right_eq m i
     have hc2 : c (i + 1)^2 * ((i : ℤ) + 1)^2 = (c i)^2 * ((m : ℤ) - i)^2 := by
-      simpa only [mul_pow] using congrArg (fun t : ℤ => t^2) hc
+      calc
+        _ = (c (i + 1) * ((i : ℤ) + 1))^2 := (mul_pow _ _ 2).symm
+        _ = (c i * ((m : ℤ) - i))^2 := congrArg (fun t : ℤ => t^2) hc
+        _ = _ := mul_pow _ _ 2
     dsimp only [b, z]
     push_cast
     rw [hc2]
     ring
   have b_last : b (m + 1) = 0 := by
-    simp [b, c, Nat.choose_eq_zero_of_lt (Nat.lt_succ_self m)]
+    simp [b, c]
   have compare (i : ℕ) (hi : i ∈ range (m + 1)) :
       (m : ℤ) * ((c i)^2 * w i) + 4 * (b i * w i - b (i+1) * w (i+1)) ≤
         (2 * (m : ℤ) - 1) * ((c i)^2 * w i * z i) := by
