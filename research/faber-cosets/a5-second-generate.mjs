@@ -65,6 +65,15 @@ for (const [v, representative] of vertexRepresentatives.entries()) {
 const makeTable = (name, table, n) =>
   `private def ${name} : Array (Fin ${n}) := ${leanArray(table)}`;
 
+const rowChunks = [];
+for (let start = 0; start < leanRows.length; start += 16) {
+  rowChunks.push(leanRows.slice(start, start + 16));
+}
+const chunkName = index => "programPart" + index;
+const programData = rowChunks.map((part, i) =>
+  "private def " + chunkName(i) + " : Array (Row 30) := #[\n" + part.join(",\n") + "]"
+).join("\n\n");
+
 const header = `import OMAReductions.R_arxiv_2509_13432_R1
 import Mathlib
 
@@ -83,6 +92,10 @@ open OMA.S_arxiv_2509_13432
 
 set_option maxHeartbeats 0
 set_option maxRecDepth 8192
+
+local instance : DecidableEq (Equiv.Perm (Fin 5)) :=
+  fun p q => decidable_of_iff (∀ x : Fin 5, p x = q x)
+    ⟨fun h => Equiv.ext h, fun h x => congrArg (fun f : Equiv.Perm (Fin 5) => f x) h⟩
 
 private def makePerm {n : ℕ} (f g : Fin n → Fin n)
     (hl : agrees (g ∘ f) id = true) (hr : agrees (f ∘ g) id = true) :
@@ -138,8 +151,9 @@ def representative (i : Fin 30) : Equiv.Perm (Fin 5) :=
 def cosetMember (label : Fin 30 × Fin 2) : Equiv.Perm (Fin 5) :=
   if label.2 = 0 then representative label.1 else representative label.1 * involution
 
-private def program : Array (Row 30) := #[
-${leanRows.join(",\n")}]
+${programData}
+
+private def program : Array (Row 30) := ${rowChunks.map((_, i) => chunkName(i)).join(" ++ ")}
 
 private def selected : Array ℕ := ${leanArray(sharpRows)}
 

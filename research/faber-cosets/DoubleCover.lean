@@ -124,7 +124,7 @@ def pairSetoid (τ : G) (square : τ * τ = 1) : Setoid V where
             rw [← hyz, ← hxy, ← mul_smul, square, one_smul] }
 
 /-- Centrality descends the action to the quotient by involution pairs. -/
-def pairAction (τ : G) (square : τ * τ = 1) (central : ∀ g : G, Commute g τ) :
+abbrev pairAction (τ : G) (square : τ * τ = 1) (central : ∀ g : G, Commute g τ) :
     MulAction G (Quotient (pairSetoid (V := V) τ square)) where
   smul g :=
     Quotient.map (fun x : V => g • x) (by
@@ -148,10 +148,133 @@ def pairAction (τ : G) (square : τ * τ = 1) (central : ∀ g : G, Commute g �
 and the involution. -/
 theorem pair_projection_eq_iff (τ : G) (square : τ * τ = 1) (x y : V) :
     Quotient.mk (pairSetoid τ square) x = Quotient.mk (pairSetoid τ square) y ↔
-      x = y ∨ τ • x = y := ⟨Quotient.exact, Quotient.sound⟩
+      x = y ∨ τ • x = y :=
+  ⟨Quotient.exact (s := pairSetoid τ square), Quotient.sound (s := pairSetoid τ square)⟩
+
+abbrev PairQuotient (V : Type*) {G : Type*} [Group G] [MulAction G V]
+    (τ : G) (square : τ * τ = 1) :=
+  Quotient (pairSetoid (V := V) τ square)
+
+/-- The action represented as permutations of the involution fibers. -/
+def pairPerm (τ : G) (square : τ * τ = 1) (central : ∀ g : G, Commute g τ) :
+    G →* Equiv.Perm (PairQuotient V τ square) :=
+  letI := pairAction (V := V) τ square central
+  MulAction.toPermHom G _
+
+/-- The faithful induced permutation group on the involution fibers. -/
+def pairMap (τ : G) (square : τ * τ = 1) (central : ∀ g : G, Commute g τ) :
+    G →* (pairPerm (V := V) τ square central).range :=
+  (pairPerm (V := V) τ square central).rangeRestrict
+
+theorem pairMap_equivariant (τ : G) (square : τ * τ = 1) (central : ∀ g : G, Commute g τ)
+    (g : G) (x : V) :
+    Quotient.mk (pairSetoid τ square) (g • x) =
+      pairMap τ square central g • Quotient.mk (pairSetoid τ square) x := rfl
+
+theorem pairMap_involution (τ : G) (square : τ * τ = 1) (central : ∀ g : G, Commute g τ) :
+    pairMap (V := V) τ square central τ = 1 := by
+  apply Subtype.ext
+  apply Equiv.ext
+  intro q
+  refine Quotient.inductionOn q ?_
+  intro x
+  change Quotient.mk (pairSetoid τ square) (τ • x) = Quotient.mk (pairSetoid τ square) x
+  exact ((pair_projection_eq_iff τ square x (τ • x)).2 (Or.inr rfl)).symm
+
+/-- Local injectivity makes the inverse image of a freely acting subgroup of
+the induced group freely acting, with the same orbit quotient. -/
+theorem free_pair_pullback (E : V → V → Prop) (τ : G) (square : τ * τ = 1)
+    (central : ∀ g : G, Commute g τ)
+    (edgeAction : ∀ (g : G) {x y : V}, E x y → E (g • x) (g • y))
+    (localUnique : ∀ {x y z : V}, E x y → E x z →
+      Quotient.mk (pairSetoid τ square) y = Quotient.mk (pairSetoid τ square) z → y = z)
+    (connected : ∀ x y, Relation.ReflTransGen E x y)
+    (faithful : ∀ g : G, (∀ x : V, g • x = x) → g = 1)
+    (K : Subgroup (pairPerm (V := V) τ square central).range)
+    (hK : ActsFreelyOn (PairQuotient V τ square) K) :
+    ActsFreelyOn V (K.comap (pairMap τ square central)) ∧
+      Nonempty (MulAction.orbitRel.Quotient (K.comap (pairMap τ square central)) V ≃
+        MulAction.orbitRel.Quotient K (PairQuotient V τ square)) := by
+  let p : V → PairQuotient V τ square := Quotient.mk (pairSetoid τ square)
+  let ρ := pairMap (V := V) τ square central
+  have equi (g : G) (x : V) : p (g • x) = ρ g • p x := pairMap_equivariant τ square central g x
+  have psurj : Function.Surjective p := by
+    intro q
+    refine Quotient.inductionOn q ?_
+    intro x
+    exact ⟨x, rfl⟩
+  have fiber {x y : V} (h : p x = p y) : ∃ k ∈ ρ.ker, k • x = y :=
+    kernel_transitive_of_pairs p ρ τ (pairMap_involution τ square central)
+      (fun a b => (pair_projection_eq_iff τ square a b).1) h
+  have hfree := kernel_actsFreely E p ρ equi edgeAction localUnique connected faithful
+  exact ⟨comap_actsFreely p ρ equi K hK hfree,
+    ⟨comapOrbitEquiv p ρ K equi (MonoidHom.rangeRestrict_surjective _) psurj fiber⟩⟩
+
+/-- A projected edge is witnessed by an edge upstairs. -/
+def projectedEdge (p : V → Q) (E : V → V → Prop) (a b : Q) : Prop :=
+  ∃ x y, p x = a ∧ p y = b ∧ E x y
+
+/-- For an involution-invariant cover, each projected edge lifts at each
+of its two possible source vertices. Local injectivity gives uniqueness. -/
+theorem existsUnique_lift_of_pairs (p : V → Q) (E : V → V → Prop) (τ : G)
+    (τp : ∀ x, p (τ • x) = p x)
+    (τE : ∀ {x y}, E x y → E (τ • x) (τ • y))
+    (pairs : ∀ x y, p x = p y → x = y ∨ τ • x = y)
+    (localUnique : ∀ {x y z}, E x y → E x z → p y = p z → y = z)
+    (x : V) (b : Q) (h : projectedEdge p E (p x) b) :
+    ∃! w, E x w ∧ p w = b := by
+  obtain ⟨v, w, hv, hw, hvw⟩ := h
+  have lift : ∃ y, E x y ∧ p y = b := by
+    rcases pairs v x hv with h | h
+    · exact ⟨w, h ▸ hvw, hw⟩
+    · exact ⟨τ • w, h ▸ τE hvw, (τp w).trans hw⟩
+  obtain ⟨y, hy, hpy⟩ := lift
+  exact ⟨y, ⟨hy, hpy⟩, fun z hz => localUnique hz.1 hy (hz.2.trans hpy.symm)⟩
+
+/-- Each fiber of a fixed-point-free involution has one representative
+and one other point, with the representative chosen from its quotient class. -/
+noncomputable def pairFiberEquiv (τ : G) (square : τ * τ = 1)
+    (fixed : ∀ x : V, τ • x ≠ x) : Bool × PairQuotient V τ square ≃ V := by
+  let f : Bool × PairQuotient V τ square → V :=
+    fun p => if p.1 then τ • p.2.out else p.2.out
+  let project : V → PairQuotient V τ square := Quotient.mk (pairSetoid τ square)
+  have project_f (b : Bool) (q : PairQuotient V τ square) : project (f (b, q)) = q := by
+    cases b with
+    | false => exact Quotient.out_eq q
+    | true =>
+      change project (τ • q.out) = q
+      exact ((pair_projection_eq_iff τ square q.out (τ • q.out)).2 (Or.inr rfl)).symm.trans
+        (Quotient.out_eq q)
+  refine Equiv.ofBijective f ⟨?_, ?_⟩
+  · rintro ⟨b, q⟩ ⟨b', q'⟩ h
+    have hq : q = q' :=
+      (project_f b q).symm.trans ((congrArg project h).trans (project_f b' q'))
+    subst q'
+    have hb : b = b' := by
+      cases b <;> cases b'
+      · rfl
+      · exact ((fixed q.out) h.symm).elim
+      · exact ((fixed q.out) h).elim
+      · rfl
+    cases hb
+    rfl
+  · intro x
+    let q := project x
+    have hx : project q.out = project x := Quotient.out_eq q
+    rcases (pair_projection_eq_iff τ square q.out x).1 hx with h | h
+    · exact ⟨(false, q), h⟩
+    · exact ⟨(true, q), h⟩
+
+/-- The involution quotient has half as many vertices. -/
+theorem card_eq_double_pairQuotient (τ : G) (square : τ * τ = 1)
+    (fixed : ∀ x : V, τ • x ≠ x) : Nat.card V = 2 * Nat.card (PairQuotient V τ square) := by
+  have two : Nat.card Bool = 2 := by rw [Nat.card_eq_fintype_card, Fintype.card_bool]
+  rw [← Nat.card_congr (pairFiberEquiv τ square fixed), Nat.card_prod, two]
 
 end FaberDoubleCover
 
 #print axioms FaberDoubleCover.kernel_actsFreely
 #print axioms FaberDoubleCover.comapOrbitEquiv
-#print axioms FaberDoubleCover.pair_projection_eq_iff
+#print axioms FaberDoubleCover.free_pair_pullback
+#print axioms FaberDoubleCover.existsUnique_lift_of_pairs
+#print axioms FaberDoubleCover.card_eq_double_pairQuotient
