@@ -1,0 +1,48 @@
+name: Fermat composite-order source check
+on:
+  push:
+    branches: [oma/a393840-source-order-20261210]
+    paths:
+      - research/a393840-composite-order.lean
+      - .github/workflows/fermat-source-check.yml
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: note
+          persist-credentials: false
+          sparse-checkout: research/a393840-composite-order.lean
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: google-deepmind/formal-conjectures
+          ref: 9097e2f90e66d2f6244209cb1c07f7120d17ec53
+          path: fc
+          persist-credentials: false
+      - name: Fetch pinned Lean and Mathlib
+        working-directory: fc
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          for retry in 1 2 3; do
+            if "$HOME/.elan/bin/lake" exe cache get; then exit 0; fi
+          done
+          exit 1
+      - name: Check four Fermat order theorems
+        working-directory: fc
+        run: |
+          set -euo pipefail
+          cp "$GITHUB_WORKSPACE/note/research/a393840-composite-order.lean" "$RUNNER_TEMP/A393840Order.lean"
+          for theorem in odd_prime_pow_dvd_pow_two_add_one_iff_order odd_dvd_pow_two_add_one_iff_orders fermat_order_counterexample order_counterexample_odd_base; do
+            echo "#print axioms FermatOrderNote.$theorem" >> "$RUNNER_TEMP/A393840Order.lean"
+          done
+          lake env lean "$RUNNER_TEMP/A393840Order.lean" | tee "$RUNNER_TEMP/axioms.txt"
+          if grep -E 'sorryAx|ofReduceBool|ofReduceNat|trustCompiler' "$RUNNER_TEMP/axioms.txt"; then exit 1; fi
+          test "$(grep -c "^'FermatOrderNote\." "$RUNNER_TEMP/axioms.txt")" -eq 4
