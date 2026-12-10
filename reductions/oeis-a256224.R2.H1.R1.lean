@@ -250,7 +250,8 @@ theorem late_prime_power (p B : ℕ) (hp : p.Prime) :
   obtain ⟨i, rfl⟩ : ∃ i : ℕ, j = i + 1 := ⟨j - 1, by omega⟩
   have hi : K + 1 ≤ i := by
     by_contra! hbad
-    have hsmall : a (i + 1) ≤ M := Finset.le_sup (Finset.mem_range.mpr hbad)
+    have hsmall : a (i + 1) ≤ M :=
+      Finset.le_sup (f := fun n => a (n + 1)) (Finset.mem_range.mpr hbad)
     have hlarge := Nat.lt_pow_self (n := M + 1) hp.one_lt
     omega
   refine ⟨i - 1, M + 1, by omega, ?_, ?_, ?_⟩
@@ -311,14 +312,6 @@ theorem same_rule {x y m z : ℕ} (hm : 0 < m) (hz : 0 < z)
       ((sameDvd hl).mp (hld.trans (Nat.gcd_dvd_right y m)))
     rw [hc] at h₁
     exact hl.not_dvd_one h₁
-
-/-- A product of three primes has precisely their prime support. -/
-theorem support_prod {p q r : ℕ} (hp : p.Prime) (hq : q.Prime) (hr : r.Prime) :
-    (p * q * r).primeFactors = {p, q, r} := by
-  rw [Nat.primeFactors_mul (mul_ne_zero hp.ne_zero hq.ne_zero) hr.ne_zero,
-    Nat.primeFactors_mul hp.ne_zero hq.ne_zero, hp.primeFactors, hq.primeFactors, hr.primeFactors]
-  ext i
-  simp only [Finset.mem_union, Finset.mem_insert, Finset.mem_singleton, or_assoc]
 
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 600000 in
@@ -501,7 +494,7 @@ theorem main : H1 → H2 → OMA.R_oeis_a256224_R2.H1 := by
   let Q : Fin 4 → ℕ := ![v0,v1,v2,v3]
   have mono : StrictMono Q := by
     intro i j hij
-    fin_cases i <;> fin_cases j <;> norm_num [Q] at hij ⊢ <;> omega
+    fin_cases i <;> fin_cases j <;> norm_num at hij <;> simp [Q] <;> omega
   have qp (i : Fin 4) : (Q i).Prime := by
     fin_cases i <;> first | exact h0 | exact h1 | exact h2 | exact h3
   have above (i : Fin 4) : r < Q i := by
