@@ -3,9 +3,6 @@ on:
   push:
     branches:
       - oma/research-faber-full-chart-20261210
-    paths:
-      - .github/workflows/lts-lean-trial.yml
-      - proofs/arxiv-2509.13432.R1.H2.R1.H1.lean
 
 permissions:
   contents: read
@@ -45,6 +42,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$LTS_BASE"
+          test "$(git rev-parse HEAD:reductions/arxiv-2509.13432.R1.H2.R1.lean)" = "39d1fc42b302cc84a716cf46ae9466f311506e37"
           trial_file="$GITHUB_WORKSPACE/trial/$PROOF"
           test "$(git hash-object --no-filters "$trial_file")" = "$PROOF_BLOB"
           if git cat-file -e "HEAD:$PROOF" 2>/dev/null; then
