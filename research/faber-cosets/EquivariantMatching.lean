@@ -143,7 +143,8 @@ theorem exists_fresh_perm {D K : Type*} [Fintype D] [Group K] [Fintype K]
           rw [← h, p.apply_symm_apply]
         rw [he p hp i k⁻¹] at hpre
         apply Prod.ext
-        · exact congrArg Prod.fst hpre
+        · have first := congrArg Prod.fst hpre
+          exact first
         have hmul : k⁻¹ * (p (i, 1)).2 = 1 := congrArg Prod.snd hpre
         calc
           (p (i, 1)).2 = k * (k⁻¹ * (p (i, 1)).2) := by simp [← mul_assoc]

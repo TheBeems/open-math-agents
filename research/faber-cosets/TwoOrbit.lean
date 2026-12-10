@@ -239,7 +239,8 @@ private theorem distinct_layers {g : Equiv.Perm (Bool × K)}
 private theorem layer_action {g : Equiv.Perm (Bool × K)}
     (hg : g ∈ Subgroup.centralizer (Set.range diagonalLeft)) (i : Bool) (x : K) :
     (g (i, x)).1 = if (g (false, 1)).1 = false then i else !i := by
-  have he : (g (i, x)).1 = (g (i, 1)).1 := congrArg Prod.fst (centralizer_evaluation hg i x)
+  have he := congrArg Prod.fst (centralizer_evaluation hg i x)
+  change (g (i, x)).1 = (g (i, 1)).1 at he
   rw [he]
   have hne := distinct_layers hg
   cases h₀ : (g (false, 1)).1 <;> cases h₁ : (g (true, 1)).1 <;> cases i <;>
@@ -319,7 +320,7 @@ private theorem extend_layers_sharp (S : Equiv.Perm (Bool × K))
     · have hbits : v.1 = !v.1 := by
         simpa only [h₀, h₁, hS, hc] using congrArg Prod.fst h
       exact (hneq hbits).elim
-    · have hbits : !v.1 = v.1 := by
+    · have hbits : (!v.1) = v.1 := by
         simpa only [h₀, h₁, hS, hc] using congrArg Prod.fst h
       exact (hneq hbits.symm).elim
     · exact Prod.ext rfl (hTinj (S.injective (by simpa only [h₁] using h)))
@@ -333,6 +334,7 @@ private theorem extend_layers_sharp (S : Equiv.Perm (Bool × K))
         cases h : v.1 <;> cases h' : (S.symm y).1 <;> simp_all
       obtain ⟨k, hk⟩ := hTsurj (S.symm y) hz
       refine ⟨(true, k), ?_⟩
+      change W (true, k) v = y
       rw [h₁, hk, Equiv.apply_symm_apply]
 
 /-- Prescribe a swap and a fixed-point-free layer-preserving element. The
@@ -413,7 +415,8 @@ theorem twoOrbitSharp [Fintype K] (A B : Equiv.Perm (Bool × K))
   have hAG : A ∈ G := Subgroup.subset_closure (by simp)
   have hBG : B ∈ G := Subgroup.subset_closure (by simp)
   have hcentral : G ≤ Subgroup.centralizer (Set.range diagonalLeft) := by
-    apply Subgroup.closure_le.mpr
+    dsimp only [G]
+    rw [Subgroup.closure_le]
     intro g hg
     have him : g = A ∨ g = B := by simpa only [Set.mem_insert_iff, Set.mem_singleton_iff] using hg
     apply Subgroup.mem_centralizer_iff.mpr
@@ -428,7 +431,8 @@ theorem twoOrbitSharp [Fintype K] (A B : Equiv.Perm (Bool × K))
     have bp : (B (false, 1)).1 = false := by
       cases h : (B (false, 1)).1 <;> simp_all
     have hpres : G ≤ preservingSubgroup := by
-      apply Subgroup.closure_le.mpr
+      dsimp only [G]
+      rw [Subgroup.closure_le]
       intro g hg
       have him : g = A ∨ g = B := by
         simpa only [Set.mem_insert_iff, Set.mem_singleton_iff] using hg
