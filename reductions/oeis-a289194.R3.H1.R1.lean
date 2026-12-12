@@ -26,6 +26,8 @@ def H2 : Prop :=
       ∃ y h : ℕ, 0 < y ∧ y ≤ B ∧ Odd h ∧ h ≤ H ∧
         NoIsolatedOne (x * y) ∧ NoIsolatedOne (h * y)
 
+section
+
 -- Source: https://github.com/lefttosolve2/open-math-agents/blob/cf6301851d11f36de39cf1633e29d82c1e61d1db/reductions/oeis-a289194.R3.lean#L7-L23 (via LTS Wiki)
 private theorem appears_of_cofinally_admissible {a : ℕ → ℕ} (ha : IsSeq a) (m : ℕ) (hm : 0 < m)
     (partners : ∀ cutoff : ℕ, ∃ n ≥ cutoff, NoIsolatedOne (a n * m)) :
@@ -176,5 +178,7 @@ theorem main : H1 → H2 → OMA.R_oeis_a289194_R3.H1 := by
   refine ⟨i,hi,?_⟩
   rw [show a i * (2^k * h) = 2^k * (a i*h) by ac_rfl]
   exact noIsolatedOne_shift _ _ gi
+
+end
 
 end OMA.R_oeis_a289194_R3_H1_R1
