@@ -1,8 +1,7 @@
 """Modified by TheBeems from jaykobdetar #264012 (aaa6b303).
-New rate, rational Green bound and first-jump survival iteration.
+New rate, rational Green bound and singleton renewal with an adjacent-pair correction.
 See README.md for sources, changes and proof.
 """
-from functools import cache
 
 import json
 from fractions import Fraction as Q
@@ -11,21 +10,21 @@ from math import isqrt, lcm
 import numpy as np
 
 SIGMA = Q(25, 100)
-RANK, BLOCK, LAST_D, LAST_V, HISTORY, SPLIT = 5, 6, 4, 5, 6, 4
-RATE = Q("1.728959")
-FIRST = Q("0.370932100655")
-SECOND = Q("0.554171207912")
-DIAGONAL = list(map(Q, ["-0.083504757544","0.009386772322","0.002170394768","-0.001427784782"]))
-GAMMA = Q("0.558754982424")
-TAU = Q("3.484426757000")
-THETA = Q("0.038398847979")
-PROFILE = list(map(Q, ["-3.855763458100","-2.458339253400","8.732796957800"]))
-SKEW = list(map(Q, ["0.086538698432","-0.011498564294","-0.000726820700","0.001047340219","-0.065210667223","0.009829504584","0.001532831608","-0.004910247499","-0.003350121347","-0.012687117503"]))
-SMOOTH = list(map(Q, ["0.233079114500","0.237097253300","0.245648925500","0.251335199149","0.249641951742"]))
-RATIOS = list(map(Q, ["0.113039476300","0.106098439065","0.127446271402","0.168671490153","0.178659654592"]))
-ETA = Q("0.114532007484")
-CAP = Q("0.372112367700")
-MEMORY = list(map(Q, ["0.631749151900","12.357325855400","-2.968456210900"]))
+RANK, BLOCK, LAST_D, LAST_V, HISTORY, SPLIT = 5, 6, 6, 5, 6, 4
+RATE = Q("1.728500000000")
+FIRST = Q("0.369276869633")
+SECOND = Q("0.553301296767")
+DIAGONAL = list(map(Q, ["-0.082890004496","0.008355372801","0.003142490687","-0.000911868189","-0.001291511162","0.000514789186"]))
+GAMMA = Q("0.551551659577")
+TAU = Q("3.501148292726")
+THETA = Q("0.038666294184")
+PROFILE = list(map(Q, ["-3.897440592018","-2.488503309463","8.626864605205"]))
+SKEW = list(map(Q, ["0.085923447047","-0.010198362336","-0.000787523775","0.001276490658","-0.066059209519","0.008530549373","0.001714149148","-0.005827948900","-0.004321024710","-0.013242296269"]))
+SMOOTH = list(map(Q, ["0.232469478982","0.236513952178","0.243629796786","0.250629758847","0.249572229259"]))
+RATIOS = list(map(Q, ["0.113415789822","0.107339539525","0.127400074684","0.169638917463","0.180962789347"]))
+ETA = Q("0.115424042352")
+CAP = Q("0.371740432034")
+MEMORY = list(map(Q, ["0.624085779644","12.207426504027","-3.004879450467"]))
 
 # Sequence indices start at zero. A full state begins with s and p.
 # In centered coordinates only p precedes the sequence.
@@ -175,7 +174,7 @@ def green(a, b, m):
     assert all(
         4 * shift(i) * b[i] * y[min(i + 1, len(y) - 1)] <= 1 for i in range(1, len(b))
     )
-    assert (1 + m) / (m + y[0]) >= Q(1, 3)
+    assert (1 + m) / (m + y[0]) >= Q(3, 10)
     assert y[0] >= 1 and m > 0
     return y[0]
 
@@ -363,56 +362,87 @@ def check_gaps(A, B, J, U, D, M, F, alpha):
     print("Gap tests:", checked, "including", fallback, "direct integer fallbacks.")
 
 
-def survival(a, b, m, A, B, upper, width=10, steps=100):
-    """Lower bounds for survival, then monotone jump-chain updates."""
+def survival(a, b, m, A, B, upper, width=13, steps=150):
+    """Bound probabilities of escaping the singleton, then sum the returns."""
     unit = 10**12
-    # Row zero of G as a function of its first element.
-    def row(t):
-        values = [t]
-        for j in range(SIZE - 1):
-            v = (1 - a[j]) * values[j]
-            v -= 4 * b[j-1] * values[j-1] if j else 1
-            values.append(4 * v)
-        return np.array([m, 0, *values], dtype=object) / (m + t)
-    forms = [row(Q(1)), row(upper)]
-    letters = [integer_matrix(letter) for letter in (B, A)]
-    # Each letter has one common positive denominator.
-    denominators = [lcm(*(v.denominator for v in x.flat)) for x in (B, A)]
-    one = np.r_[1, 0, eye(SIZE)[0]]
-    @cache
-    def word(mask):
-        if not mask:
-            return one, 1
-        j = mask & 1
-        vec, scale = word(mask >> 1)
-        return letters[j] @ vec, scale * denominators[j]
-    def seed(mask):
-        vec, scale = word(mask)
-        bound = 1 - max(form @ vec for form in forms) / scale
-        return max(0, int(unit * bound))
-    # Work modulo translations. A jump changes span by at most one upwards.
-    def canon(x):
-        return x // (x & -x) if x else 0
-    values = {0:0, **{x:seed(x) for x in range(1, 1 << (width+1), 2)}}
+    assert upper > 1 and width + 8 < SIZE
+    g = [upper]
+    for j in range(SIZE - 1):
+        v = (1 - a[j]) * g[j]
+        v -= 4 * b[j-1] * g[j-1] if j else 1
+        g.append(4 * v)
+    # q(C)/q(singleton) at t = upper, using a common denominator.
+    form = [v / (upper - 1) for v in [m, Q(0), *g]]
+    den = lcm(*(v.denominator for v in form))
+    nums = [int(v * den) for v in form]
+    letters = []
+    for letter in (B, A):
+        scale = lcm(*(v.denominator for v in letter.flat))
+        rows = [[(j, int(v * scale)) for j, v in enumerate(row) if v]
+                for row in letter]
+        letters.append((rows, scale))
+
+    def apply(bit, vec, scale):
+        rows, d = letters[bit]
+        return [sum(c * vec[j] for j, c in row) for row in rows], scale * d
+
+    def seed(mask, vec, scale):
+        # Prepend a letter at the low bit, starting with the rightmost A.
+        if mask & 1:
+            num = sum(c * v for c, v in zip(nums, vec))
+            assert num >= 0
+            ratios_by_mask[mask] = (num, den * scale)
+        if mask < (1 << width):
+            for bit in (0, 1):
+                seed(2 * mask + bit, *apply(bit, vec, scale))
+
+    ratios_by_mask = {}
+    seed(1, *apply(1, [1, 0, 1] + [0] * (SIZE - 1), 1))
+    assert len(ratios_by_mask) == 1 << width
+    values = {x: 0 for x in ratios_by_mask}
+
+    def improve(factor):
+        for x, (n, d) in ratios_by_mask.items():
+            if x == 1:
+                continue
+            num = unit * n * factor.numerator
+            divisor = d * factor.denominator
+            values[x] = max(values[x], unit - (num + divisor - 1) // divisor)
+
+    improve(Q(1))
+    print("Pair escape seed:", values[3], "/", unit)
     transitions = {}
-    for x in range(1, 1 << width, 2):
+    for x in range(3, 1 << width, 2):
         jumps = []
         y = x << 1
-        for i in range(1, 1+width):
+        for i in range(1, 1 + width):
             bit = 1 << i
             if y & bit:
-                jumps.append((RATE.denominator, canon(y ^ bit)))
+                z = y ^ bit
+                jumps.append((RATE.denominator, z // (z & -z)))
                 for nxt in [bit >> 1, bit << 1]:
                     if not y & nxt:
-                        jumps.append((RATE.numerator, canon(y | nxt)))
+                        z = y | nxt
+                        jumps.append((RATE.numerator, z // (z & -z)))
         transitions[x] = jumps, sum(w for w, _ in jumps)
-    print("Singleton survival seed:", values[1], "/", unit)
-    for _ in range(steps):
-        for x, (jumps, total) in transitions.items():
-            value = sum(w * values[y] for w, y in jumps) // total
-            values[x] = max(values[x], value)
-    print("Survival lower bound:", values[1], "/", unit)
-    return Q(values[1], unit)
+    def sweep():
+        for _ in range(steps):
+            for x, (jumps, total) in transitions.items():
+                value = sum(w * values[y] for w, y in jumps) // total
+                values[x] = max(values[x], value)
+        print("Pair escape lower bound:", values[3], "/", unit)
+
+    sweep()
+    k = 2 * RATE / (3 + 4 * RATE)
+    pair = Q(*ratios_by_mask[3])
+    hit_upper = 1 - Q(values[3], unit)
+    assert 0 <= hit_upper <= pair
+    improve((1 + k * hit_upper) / (1 + k * pair))
+    sweep()
+    odds = 2 * RATE * Q(values[3], unit)
+    lower = odds / (1 + odds)
+    print("Singleton survival lower bound:", lower, "or", int(lower * unit), "/", unit)
+    return lower
 
 
 def main():
@@ -423,7 +453,7 @@ def main():
     upper = green(a, b, m)
     check_cone(a, b, T, A, B)
     check_gaps(A, B, J, U, D, M, F, alpha)
-    assert survival(a, b, m, A, B, upper) >= Q(33465, 100000)
+    assert survival(a, b, m, A, B, upper) >= Q(33536, 100000)
     print(json.dumps({"interval": ["15517/10000", str(RATE)]}))
 
 

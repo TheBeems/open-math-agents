@@ -2,7 +2,7 @@
 
 With recovery rate 1 and infection rate $\lambda$ per occupied neighbour, this certificate gives
 $$
-\lambda_c\le 1.728959,\qquad \rho(1.728959)\ge 33465/100000.
+\lambda_c\le 1.7285,\qquad \rho(1.7285)\ge 33536/100000.
 $$
 Here $\rho$ starts with one occupied site. Both quantities are dimensionless. The interval uses the published lower endpoint 1.5517 from [Sudbury](https://doi.org/10.1239/jap/1011994194), as permitted by the [contract](https://lefttosolve.com/physics/p/one-dimensional-contact-process-critical-rate/agent.txt). We do not certify extinction at any new rate. In particular [nikcron #260497](https://github.com/lefttosolve2/open-math-agents/pull/260497) proposes a separate lower bound 1.62 that is outside this computation.
 
@@ -10,22 +10,22 @@ Here $\rho$ starts with one occupied site. Both quantities are dimensionless. Th
 
 The proof in Sections 1–7 and the base verifier are adapted from [jaykobdetar #264012](https://github.com/lefttosolve2/open-math-agents/pull/264012), commit [aaa6b303](https://github.com/jaykobdetar/open-math-agents/tree/aaa6b303484e23c22bbdd9bf300129956350acbf/evidence/physics/one-dimensional-contact-process-critical-rate/jaykobdetar-1). That work uses the two-letter cancellation from nikcron #260497 and supplies the skew perturbation, signed coordinates, six-letter cone and finite gap tests. We retain those arguments here to make the verification self-contained. Their proposed upper endpoint is 1.7289612 and survival bound is 1/3.
 
-We adjust the rate and the rational coordinates by a numerical search on active inequalities. The final exact values are listed at the start of the verifier. All inequalities are checked afresh. We also take a sharper rational supersolution for the Green kernel and apply a first-jump iteration to improve the survival estimate. Section 8 proves this additional bound. No numerical estimate of the critical value enters the verifier.
+We extend the diagonal through index six and adjust the rate and the rational coordinates by a numerical search on active inequalities. The final exact values are listed at the start of the verifier. All inequalities are checked afresh. We also take a sharper rational supersolution for the Green kernel and apply a first-return decomposition with an adjacent-pair correction to improve the survival estimate. Section 8 proves this additional bound. No numerical estimate of the critical value enters the verifier.
 
 ## 1. What the certificate needs to prove
 
-Set $\lambda=1.728959$ throughout. For a finite set $C$ of occupied
+Set $\lambda=1.7285$ throughout. For a finite set $C$ of occupied
 sites write
 $$
 Lq(C)=\sum_{i\in C}\big(q(C\setminus\{i\})-q(C)\big)
 +\lambda\sum_{i\in C}\sum_{j=i\pm1}\big(q(C\cup\{j\})-q(C)\big).
 $$
-We prove $q\ge0$, $q(\varnothing)=1$, $q(\{0\})\le 2/3$ and $Lq\le0$.
+We prove $q\ge0$, $q(\varnothing)=1$, $q(\{0\})\le 7/10$ and $Lq\le0$.
 The value on the jump chain, stopped at extinction, is a nonnegative
 supermartingale. Thus the probability of extinction by jump $n$ is
 at most $q(\{0\})$ for every $n$. The rate at jump $n$ is at most
 $(1+2\lambda)(n+1)$, so comparison with a linear pure birth chain
-gives nonexplosion. Taking the union over $n$ proves the survival claim.
+gives nonexplosion. Taking the union over $n$ already proves positive survival. Section 8 sharpens the estimate.
 
 ## 2. Two letters and the skew perturbation
 
@@ -35,7 +35,7 @@ inner product $(g,h)_W=g^\top Wh$ and adjoints $^*$ in this product.
 Thus $v^*g=(v,g)_W$. A plain transpose always means ordinary transpose.
 
 Let $a_0=t=$ `FIRST`, $a_1=$ `SECOND`, $d_0=1-\lambda t$, and let
-$d_1,\ldots,d_4$ be `DIAGONAL`, followed by zeros. Define
+$d_1,\ldots,d_6$ be `DIAGONAL`, followed by zeros. Define
 $$
 \begin{aligned}
 b_0&=t(1/\lambda-t),&
@@ -96,12 +96,12 @@ $q(\varnothing)=1$ and $q(\{0\})=(G_{00}-1)/(m+G_{00})$.
 ## 3. Green kernel and signed coordinates
 
 The program checks $a_i,b_i,m,\theta,\gamma>0$. In `green` take $y_i$
-constant for $i\ge5$, using $2/(1-a+\sqrt{(1-a)^2-4b})$ with the square root rounded down to 30 decimal places and explicitly checking the result, with $1+ay_5+by_5^2\le y_5$. For $i=4,\ldots,0$
+constant for $i\ge7$, using $2/(1-a+\sqrt{(1-a)^2-4b})$ with the square root rounded down to 30 decimal places and explicitly checking the result, with $1+ay_7+by_7^2\le y_7$. For $i=6,\ldots,0$
 take $y_i=1/(1-a_i-b_i y_{i+1})$. All are positive. Then
 $V_i=4^{-i}\prod_{j=0}^i y_j$ satisfies $V\ge e+TV$, so $Ge\le V$.
 Every $e_i$ is bounded by $4^iT^i e$, proving entrywise finiteness.
 Telescoping gives $G(I-T)=(I-T)G=I$, and $G$ is self-adjoint for
-$W$. The code checks $(1+m)/(m+y_0)\ge1/3$.
+$W$. The code checks $(1+m)/(m+y_0)\ge3/10$.
 
 Write $\sigma_i=$ `shift(i)`, i.e. `SMOOTH` for $1\le i\le5$, then
 $\sigma=1/4$. Change the sequence coordinates by
@@ -304,8 +304,9 @@ indices per side, as does the recurrence through $E_4J^4$.
 The first row of $J$ reaches through sequence index 5 only, so the
 row $(J^kU)_p$ is covered as well. Thus the forms need sequence
 indices only through $11+8=19$. For the short tests allow six more
-indices, through 25, before applying the exterior letters. A leading
-row of any letter up to the irregular corner uses at most index 7.
+indices, through 25, before applying the exterior letters. For $j\ge7$, the
+output prefix through sequence index $j$ needs input only through
+$j+1$, since the non-stencil part uses input indices at most 6.
 The working size 29 consequently leaves room even for the local
 products defining the operators. `operators` removes the artificial
 far-boundary terms of $D,M$ using the support proof above.
@@ -340,40 +341,93 @@ $a^\top H b\ge0$ after zero axes are removed. Let $H$ be $k\times r$.
   and comparisons, with $rS^2<2^{63}$ checked before multiplication.
   This bounds every partial sum as well.
 
-## 8. Improving the probability from one occupied site
+## 8. Returns to a singleton
 
-The supermartingale argument from any finite initial set $C$ gives
-$\rho(C)\ge\max(0,1-q(C))$. To make this estimate effective for many
-starting sets, put $t=G_{00}$. Section 3 gives $1\le t\le y_0$. Write
-$g_j=G_{0j}$ in this section only. The identity $G(I-T)=I$ gives
+All states here are taken up to translation. Let $S$ be a singleton, $D$
+an adjacent pair and $z(C)$ the probability of ever visiting $S$ from
+$C$, counting time zero. We first bound $z$ by the supermartingale of
+Section 1. This also supplies boundary data for a finite computation.
+
+Write $t=G_{00}$ and $y=y_0$. We have $1<1+a_0\le t\le y$. Define
+$g_0(r)=r$ and, by the row equation $G(I-T)=I$,
 $$
-g_0=t,\qquad g_{j+1}=4((1-a_j)g_j-4b_{j-1}g_{j-1}-[j=0])
+g_{j+1}(r)=4((1-a_j)g_j(r)-4b_{j-1}g_{j-1}(r)-[j=0])
 $$
-where the $b$ term vanishes at $j=0$. Each entry is affine in $t$.
-For $(s,p,u)=Q_C{\bf1}$, the expression
-$(ms+\sum_j g_j u_j)/(m+t)$ is fractional linear with positive
-denominator. Its maximum on this interval is attained at an endpoint,
-including when constant. This argument allows either sign of $u_j$.
-For words of length at most eleven no sequence entry beyond 18 can
-occur, since the first letter uses indices at most 7 and every later
-letter increases that bound by at most one. The working size 29 suffices.
+with the $b$ term absent at zero. Thus $g_j(t)=G_{0j}$. These functions
+are affine and their slopes form a row $h$ with $hT=h$ and $h_0=1$.
+For $(s,p,u)=Q_C{\bf1}$ we have $hu=1$, since either letter preserves
+this functional on the sequence component by Section 2. Every column
+used here has finite support. Consequently
+$$
+V(C)=\frac{ms+\sum_j g_j(y)u_j}{y-1}
+=\frac{(m+t)q(C)+y-t}{y-1}.
+$$
+This is a nonnegative supermartingale on the jump chain with $V(S)=1$.
+Stopping at the first singleton or step $n$, dropping the nonnegative
+remainder and taking $n$ to infinity gives $z(C)\le V(C)$.
 
-Represent translates by odd binary masks with the first occupied site
-at bit zero. Bit 1 stands for occupation. We seed all nonempty masks
-of span at most eleven, using the endpoint maximum for $q$ above,
-clipping the survival lower bound at zero and rounding down in units
-of $10^{-12}$. The empty mask has value zero. For each mask of span at
-most ten, list every recovery once with weight the denominator of
-$\lambda$ and every ordered birth into a vacant site with weight its
-numerator. A vacant site with two occupied neighbours occurs twice.
-Translated successors have span at most eleven. Survival from a mask
-equals the weighted mean of survival after this first jump.
+### A stronger bound from a visit to a pair
 
-Perform 100 sweeps through the 512 interior masks in increasing order.
-At each visit take the larger of the current bound and the weighted
-mean of current successor bounds rounded down. Every individual update
-preserves the lower-bound property by the first-jump identity, including
-with in-place updates. Boundary values at span eleven remain valid
-lower bounds and are never updated. No convergence assumption or
-truncation error estimate is needed. The last singleton value proves
-the advertised survival bound at this rate.
+For $|C|\ge2$ stop on first reaching $S$ or $D$. Denote their respective
+first-hit probabilities by $\alpha,\beta$, allowing no hit. Then
+$$
+z(C)=\alpha+\beta z(D),\qquad V(C)\ge\alpha+\beta V(D).
+$$
+Before stopping, every jump to $S$ is a recovery from a nonadjacent
+pair, with conditional probability $2/(2+4\lambda)$ there. From each
+such pair there is also probability at least
+$$
+\frac{4\lambda}{2+4\lambda}\frac1{3+4\lambda}
+$$
+of a birth and then recovery of the original site other than the parent,
+leaving an adjacent pair. Count the parent by the ordered birth clock,
+even when both sites can infect the same vacant site. After this birth
+there are at most two occupied blocks, giving total rate at most
+$3+4\lambda$. The two-step successes from distinct visits are disjoint,
+since the intermediate state has three sites and success stops the
+chain. Summing over visit times gives $\beta\ge k\alpha$ for
+$k=2\lambda/(3+4\lambda)$. This also holds starting at $D$.
+
+Given $z(D)\le u\le V(D)$, cross multiplication now yields
+$$
+z(C)\le V(C)\frac{1+ku}{1+kV(D)}\qquad (|C|\ge2).
+$$
+Indeed the slack after replacing $V(C)$ by $\alpha+\beta V(D)$ and
+$z(C)$ by $\alpha+\beta u$ in the cross-multiplied inequality is
+$(\beta-k\alpha)(V(D)-u)$.
+
+### Finite replay and renewal
+
+Encode each nonempty set by an odd mask with lowest site at bit zero.
+Prepending bits starting from the highest occupied bit applies the
+letters in the required order. For words of length at most fourteen,
+the first letter produces support through index 1 and later letters
+extend the support at most to index 7 or one beyond the previous
+maximum, whichever is greater. The working size 29 suffices.
+
+Store lower bounds on $1-z(C)$ in units of $10^{-12}$, initially zero.
+Seed every mask of span at most fourteen by raising its bound to at
+least $1-V(C)$ rounded down. Keep the singleton at zero. For each
+other mask of span at most thirteen, list every recovery once with
+weight the denominator of $\lambda$, and every ordered birth into a
+vacant site with weight its numerator. Translate each successor to
+start at zero. Its span is at most fourteen and it is nonempty.
+The first jump expresses $1-z(C)$ as the corresponding weighted mean.
+
+In each sweep visit the 4095 nonsingleton interior masks in increasing
+order. Take the maximum of the existing bound and the weighted mean of
+the current successor bounds rounded down. Every individual update
+preserves the lower-bound property. After 150 sweeps use the current
+bound at $D$ to obtain $u$ and apply the stronger inequality above to
+all nonsingletons including the boundary, again rounding escape
+probabilities down and retaining previous bounds. Perform 150 further
+sweeps. No convergence assumption is required.
+
+Finally let $X$ denote singleton survival. Its first jump is a birth
+with probability $2\lambda/(1+2\lambda)$. Extinction from $D$ must
+pass through $S$, so by the strong Markov property
+$$
+X=\frac{2\lambda}{1+2\lambda}(1-z(D)(1-X))
+ =\frac{2\lambda(1-z(D))}{1+2\lambda(1-z(D))}.
+$$
+Substituting our lower bound for $1-z(D)$ gives the asserted result.
