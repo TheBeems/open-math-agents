@@ -299,6 +299,8 @@ def H2 : Prop :=
           (terms n).getD 0 0 = j * p * r →
           ¬ next (terms n) < (terms n).getD 1 0
 
+section
+
 private theorem hit_of_mem {m k : ℕ} (hm : m ∈ terms k) :
     ∃ i : ℕ, 1 ≤ i ∧ a i = m := by
 
@@ -434,5 +436,7 @@ theorem main : H1 → H2 → OMA.R_oeis_a394514_R1.H2 := by
   by_cases mem : m ∈ terms n
   · exact hit_of_mem mem
   · exact (not_lt_of_ge (column_rise_le n m hrise hm mem hg) (hA n hnA)).elim
+
+end
 
 end OMA.R_oeis_a394514_R1_H2_R1
