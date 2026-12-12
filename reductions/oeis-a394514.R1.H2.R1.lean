@@ -237,7 +237,7 @@ theorem column (K : ℕ) (hK : 2 ≤ K) :
             have hgcd : 1 < Nat.gcd q x := column_adjacent_gcd n hnpos
             have hqcomp : ¬q.Prime := by
               intro hp
-              have hg := (hp.eq_one_or_self_of_dvd (Nat.gcd_dvd_left q x)).resolve_left
+              have hg := (hp.eq_one_or_self_of_dvd (Nat.gcd q x) (Nat.gcd_dvd_left q x)).resolve_left
                 (by omega)
               have hd : q ∣ x := by simpa only [hg] using Nat.gcd_dvd_right q x
               have hle := Nat.le_of_dvd hxpos hd
@@ -279,12 +279,21 @@ namespace OMA.R_oeis_a394514_R1_H2_R1
 
 open OMA.S_oeis_a394514 A394514F
 
-/-- For each prime p, at arbitrarily large scales L no prime r in the
-specified range has the entire block Lpr,...,2Lpr among the falling
-centres in the first (2Lp)^4+3 terms. -/
+/-- A fixed full prime column forces arbitrarily large non-falling centres
+divisible by each prescribed prime. Only a column complete in the limit
+is relevant, with no bound on when its entries arrive. -/
 def H1 : Prop :=
-  ∀ p : ℕ, p.Prime → ∀ B : ℕ, ∃ L : ℕ, B < L ∧
-    ∀ r : ℕ, r.Prime → r ≤ (2 * L * p)^3 →
+  ∀ r : ℕ, r.Prime → (∀ j : ℕ, 1 ≤ j → ∃ k : ℕ, j * r ∈ terms k) →
+    ∀ p : ℕ, p.Prime → ∀ B : ℕ, ∃ n : ℕ,
+      B < (terms n).getD 0 0 ∧ p ∣ (terms n).getD 0 0 ∧
+        ¬ next (terms n) < (terms n).getD 1 0
+
+/-- At arbitrarily large scales, control just the complete columns
+whose prime exceeds a fixed threshold depending on p. -/
+def H2 : Prop :=
+  ∀ p : ℕ, p.Prime → ∃ R : ℕ, ∀ B : ℕ, ∃ L : ℕ, B < L ∧
+    ∀ r : ℕ, r.Prime → R < r → r ≤ (2 * L * p)^3 →
+      (∀ i : ℕ, 1 ≤ i → i ≤ 2 * L * p → i * r ∈ terms ((2 * L * p)^4)) →
       ∃ j : ℕ, L ≤ j ∧ j ≤ 2 * L ∧
         ∀ n : ℕ, n ≤ (2 * L * p)^4 →
           (terms n).getD 0 0 = j * p * r →
@@ -337,20 +346,56 @@ private theorem later_outputs (b : ℕ) :
       have hne : next (terms n) ≠ b + 1 := fun he => h ⟨n, he⟩
       omega
 
-theorem main : H1 → OMA.R_oeis_a394514_R1.H2 := by
-  intro h m hm
-  change 1 ≤ m at hm
-  suffices hh : ∃ i : ℕ, 1 ≤ i ∧ a i = m by exact hh
-  by_cases one : m = 1
-  · exact hit_of_mem (k := 0) (by simp [terms, one])
-  obtain ⟨p, hp, hpm⟩ := Nat.exists_prime_and_dvd one
-  obtain ⟨A, hA⟩ := later_outputs m
-  obtain ⟨L, hL, hcover⟩ := h p hp (terms A).sum
+/-- If no fixed prime column is full, all columns up to a fixed bound
+have a permanently missing entry with uniformly bounded row index. -/
+private lemma holes
+    (hn : ¬ ∃ r : ℕ, r.Prime ∧ (∀ j : ℕ, 1 ≤ j → ∃ k : ℕ, j * r ∈ terms k))
+    (R : ℕ) :
+    ∃ B : ℕ, ∀ r : ℕ, r.Prime → r ≤ R →
+      ∃ j : ℕ, 1 ≤ j ∧ j ≤ B ∧ ∀ k : ℕ, j * r ∉ terms k := by
+  induction R with
+  | zero =>
+    exact ⟨0, fun r hr h => False.elim (hr.pos.not_ge h)⟩
+  | succ R ih =>
+    obtain ⟨B, hB⟩ := ih
+    by_cases h : (R + 1).Prime
+    · have hnot : ¬ ∀ j : ℕ, 1 ≤ j → ∃ k : ℕ, j * (R+1) ∈ terms k :=
+        fun hall => hn ⟨R+1, h, hall⟩
+      push Not at hnot
+      obtain ⟨j, hj, hjmiss⟩ := hnot
+      refine ⟨max B j, ?_⟩
+      intro r hr hrR
+      by_cases he : r = R+1
+      · subst r
+        exact ⟨j, hj, le_max_right _ _, hjmiss⟩
+      · obtain ⟨i, hi, hiB, hiabs⟩ := hB r hr (by omega)
+        exact ⟨i, hi, hiB.trans (le_max_left _ _), hiabs⟩
+    · refine ⟨B, ?_⟩
+      intro r hr hrR
+      have hne : r ≠ R+1 := fun e => h (e ▸ hr)
+      exact hB r hr (by omega)
+
+private lemma high_centre (hfixed : H1) (hmoving : H2)
+    (p : ℕ) (hp : p.Prime) (T : ℕ) :
+    ∃ n : ℕ, T < (terms n).getD 0 0 ∧ p ∣ (terms n).getD 0 0 ∧
+      ¬ next (terms n) < (terms n).getD 1 0 := by
+  by_cases hall : ∃ r : ℕ, r.Prime ∧ (∀ j : ℕ, 1 ≤ j → ∃ k : ℕ, j * r ∈ terms k)
+  · obtain ⟨r, hr, hfull⟩ := hall
+    exact hfixed r hr hfull p hp T
+  obtain ⟨R, hR⟩ := hmoving p hp
+  obtain ⟨B, hB⟩ := holes hall R
+  obtain ⟨L, hL, hcover⟩ := hR (max B T)
   have hLp : 0 < L := by omega
   have hK : 2 ≤ 2 * L * p :=
     (Nat.le_mul_of_pos_right 2 hLp).trans (Nat.le_mul_of_pos_right _ hp.pos)
   obtain ⟨r, hr, hbound, hcol⟩ := column (2 * L * p) hK
-  obtain ⟨j, hj, hj', htest⟩ := hcover r hr hbound
+  have hrR : R < r := by
+    by_contra! hsmall
+    obtain ⟨i, hi, hiB, hiabs⟩ := hB r hr hsmall
+    have hLK : L ≤ 2 * L * p :=
+      (Nat.le_mul_of_pos_left L (by decide : 0 < 2)).trans (Nat.le_mul_of_pos_right _ hp.pos)
+    exact hiabs _ (hcol i hi (by omega))
+  obtain ⟨j, hj, hj', htest⟩ := hcover r hr hrR hbound hcol
   have hjpos : 0 < j := by omega
   have hprod : j * p * r ∈ terms ((2 * L * p)^4) :=
     hcol (j*p) (Nat.mul_pos hjpos hp.pos) (Nat.mul_le_mul_right p hj')
@@ -359,20 +404,31 @@ theorem main : H1 → OMA.R_oeis_a394514_R1.H2 := by
   have hpm' : p ≤ j * p * r :=
     (Nat.le_mul_of_pos_left p hjpos).trans (Nat.le_mul_of_pos_right _ hr.pos)
   obtain ⟨n, hn, he⟩ := centre_index hprod (hp.one_lt.trans_le hpm')
+  refine ⟨n, ?_, ?_, htest n hn he⟩
+  · rw [he]
+    omega
+  · rw [he]
+    exact dvd_mul_of_dvd_left (dvd_mul_left p j) r
+
+theorem main : H1 → H2 → OMA.R_oeis_a394514_R1.H2 := by
+  intro hfixed hmoving m hm
+  change 1 ≤ m at hm
+  suffices hh : ∃ i : ℕ, 1 ≤ i ∧ a i = m by exact hh
+  by_cases one : m = 1
+  · exact hit_of_mem (k := 0) (by simp [terms, one])
+  obtain ⟨p, hp, hpm⟩ := Nat.exists_prime_and_dvd one
+  obtain ⟨A, hA⟩ := later_outputs m
+  obtain ⟨n, hlarge, hd, hweak⟩ := high_centre hfixed hmoving p hp (terms A).sum
   have hnA : A ≤ n := by
     by_contra! hsmall
     have hc := column_terms_mono hsmall.le (column_head_mem n)
     have hle := List.le_sum_of_mem hc
-    omega
-  have hweak := htest n hn he
+    exact (not_lt_of_ge hle) hlarge
   have hprior := column_prev_mem n
   have hne : next (terms n) ≠ (terms n).getD 1 0 := by
     intro heq
     exact (next_spec (terms n) (inv n).2.2.1).1 (heq.symm ▸ hprior)
   have hrise : (terms n).getD 1 0 < next (terms n) := by omega
-  have hd : p ∣ (terms n).getD 0 0 := by
-    rw [he]
-    exact dvd_mul_of_dvd_left (dvd_mul_left p j) r
   have hg : 1 < Nat.gcd m ((terms n).getD 0 0) :=
     hp.one_lt.trans_le (Nat.le_of_dvd (Nat.gcd_pos_of_pos_left _ hm) (Nat.dvd_gcd hpm hd))
   by_cases mem : m ∈ terms n
