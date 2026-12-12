@@ -1,0 +1,1712 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Upper certificate for fixed polyiamonds.
+
+TheBeems with Codex. Price missing corner bonds with a Markov
+ordering of coarse tile edges, extending TheBeems #269408. Modified from MoistGavin #267433
+(ac95cd5bc69fced9be797806bc82c463057a26ea).
+Adapted from green87945 #263231, in turn from zainhash #231581 and rough93
+#250030. The underlying method includes local path and star weights, product
+checks, corner responses, and a fused two-site transfer.
+"""
+import json
+import os
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+os.environ["OMP_NUM_THREADS"] = "1"
+from collections import Counter
+from fractions import Fraction
+from math import prod
+
+import numpy as np
+
+D = 10**10
+S = 10**22
+SIDE = 7
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def partitions(size):
+    words = [()]
+    for _ in range(size):
+        extended = []
+        for w in words:
+            for label in range(max(w, default=0) + 2):
+                if label and label in w:
+                    last = len(w) - 1 - w[::-1].index(label)
+                    if (set(w[:last]) & set(w[last + 1:])) - {0}:
+                        continue
+                extended.append(w + (label,))
+        words = extended
+    return words
+
+
+def geometry():
+    steps, output = [], []
+    for level in range(SIDE):
+        for i in range(level + 1):
+            j = level - i
+            u = ('U', i, j)
+            left = ('D', i-1, j) if i else ('L', j)
+            right = ('D', i, j-1) if j else ('R', i)
+            steps.append((u, [left, right]))
+            if level + 1 == SIDE:
+                output.append(u)
+            else:
+                steps.append((('D', i, j), [u]))
+    return steps, output
+
+
+def site_type(vertex):
+    kind, i, j = vertex
+    last = SIDE - (1 if kind == 'U' else 2) - i - j
+    return tuple(sorted((i, j, last)))
+
+
+def bond_type(vertex, other):
+    if other[0] in ('L', 'R'):
+        j = other[1]
+        return ('outer', min(j, SIDE-1-j))
+    return ('inner', *sorted((site_type(vertex), site_type(other))))
+
+
+def motifs(vertex, mask):
+    """Return roles of all present wedges and the possible star centred at U.
+
+    The first two coordinates point to the scanned neighbours, the third to
+    D(i,j) or to a port across the parent interface. A zero coordinate marks
+    an external leg. At an output port mask 7 includes the parent leg
+    for the complete planar product test.
+    """
+    _, i, j = vertex
+    coords = i, j, SIDE - 1 - i - j
+    wedges = []
+    for missing in range(3):
+        if mask | (1 << missing) == 7:
+            pair = tuple(sorted(coords[h] for h in range(3) if h != missing))
+            wedges.append((pair, coords[missing]))
+    star = tuple(sorted(coords)) if mask == 7 else None
+    return wedges, star
+
+
+def corner_rewards():
+    t = SIDE-1
+    return (WEDGE_WEIGHTS[((0, 0), t)], WEDGE_WEIGHTS[((0, t), 0)],
+            STAR_WEIGHTS[(0, 0, t)])
+
+
+def verify_averages(steps):
+    site_counts, bond_counts = Counter(), Counter()
+    wedge_counts, star_counts = Counter(), Counter()
+    for v, neighbors in steps:
+        if v[0] == 'U':
+            wedges, star = motifs(v, 7)
+            wedge_counts.update(wedges)
+            star_counts[star] += 1
+        site_counts[site_type(v)] += 1
+        for q in neighbors:
+            key = bond_type(v, q)
+            # The recurrence lists two of three outer sides. In the plane
+            # every outer edge belongs to two tiles, giving 3/4 of this list.
+            bond_counts[key] += 3 if key[0] == 'outer' else 4
+    require(sum(site_counts.values()) == SIDE**2, 'tile size')
+    require(sum(bond_counts.values()) == 6*SIDE**2, 'bond multiplicities')
+    require(set(site_counts) == set(SITE_WEIGHTS), 'site roles')
+    require(set(bond_counts) == set(BOND_WEIGHTS), 'bond roles')
+    require(all(a > 0 for a in SITE_WEIGHTS.values()), 'site positivity')
+    for key, a in BOND_WEIGHTS.items():
+        require(a > 0 and (key[0] == 'inner' or a <= D), 'bond range')
+    sites = prod(Fraction(SITE_WEIGHTS[k], D)**n for k, n in site_counts.items())
+    bonds = prod(Fraction(BOND_WEIGHTS[k], D)**n for k, n in bond_counts.items())
+    require(sites * UPPER**(SIDE**2) >= 1, 'site product')
+    require(bonds >= 1, 'bond product')
+    n_u = SIDE * (SIDE+1) // 2
+    require(sum(wedge_counts.values()) == 3*n_u, 'wedge count')
+    require(sum(star_counts.values()) == n_u, 'star count')
+    for counts, weights, label in [(wedge_counts, WEDGE_WEIGHTS, 'wedge'),
+                                    (star_counts, STAR_WEIGHTS, 'star')]:
+        require(set(counts) == set(weights), label+' roles')
+        for role, weight in weights.items():
+            legs = role[0] if label == 'wedge' else role
+            require(weight > 0, label+' positivity')
+            coords = (*legs, role[1]) if label == 'wedge' else legs
+            if min(legs) == 0 and sorted(coords) != [0, 0, SIDE-1]:
+                require(weight == D, label+' untracked external role')
+        product = prod(Fraction(weights[k], D)**n for k,n in counts.items())
+        require(product >= 1, label+' product')
+    # When a corner bond is lost, the factors lost at each end depend
+    # on the occupancies of the other external leg and the internal leg.
+    a, b, c = (Fraction(v, D) for v in corner_rewards())
+    q = Fraction(BOND_WEIGHTS['outer', 0], D)
+    require(q*max(1, a, b, a*b*c)**2 <= 1, 'corner deletion inequality')
+    # Both endpoints of the missing bond still have the other
+    # exterior leg. The internal leg may or may not be present.
+    loss = q*max(a, a*b*c)**2
+    # t = (sqrt(17)-3)/4 is the positive root of 2t^2+3t-1.
+    ratio = Fraction(77, 1250) / loss
+    require(2*ratio**2 + 3*ratio >= 1, 'Markov discount')
+
+
+def pack(word):
+    return sum(v << (4*i) for i, v in enumerate(word))
+
+
+def decode(key, length):
+    rename = {0: 0}
+    return tuple(rename.setdefault((int(key) >> (4*i)) & 15, len(rename))
+                 for i in range(length))
+
+
+DEAD = np.uint64(2**64 - 1)
+CHUNK = 32000
+
+
+def chunks(n):
+    for start in range(0, n, CHUNK):
+        yield slice(start, min(start + CHUNK, n))
+
+
+def successor_keys(keys, length, neighbors, keep):
+    """For each source, return vacant/occupied successors and incident bond mask."""
+    require(length <= 14 and len(keep) <= 14, 'four-bit label capacity')
+    dropped = [i for i in range(length + 1) if i not in keep]
+    dest = [np.empty(len(keys), dtype=np.uint64) for _ in range(2)]
+    masks = np.empty(len(keys), dtype=np.uint8)
+    for sl in chunks(len(keys)):
+        batch = keys[sl]
+        columns = [((batch >> (4*i)) & 15).astype(np.uint8) for i in range(length)]
+        near = [columns[i] for i in neighbors]
+        masks[sl] = sum((v != 0).astype(np.uint8) << j for j, v in enumerate(near))
+        for occupied in (0, 1):
+            if occupied:
+                # 15 is fresh. Relabel all the blocks meeting the inserted site.
+                labels = []
+                for column in columns:
+                    joined = np.zeros(len(batch), dtype=bool)
+                    for block in near:
+                        joined |= (column != 0) & (column == block)
+                    labels.append(np.where(joined, 15, column).astype(np.uint8))
+                labels.append(np.full(len(batch), 15, dtype=np.uint8))
+            else:
+                labels = columns + [np.zeros(len(batch), dtype=np.uint8)]
+            # The nibble at index b of names gives old block b its canonical
+            # name: one plus the index of its first retained representative.
+            names = np.zeros(len(batch), dtype=np.uint64)
+            result = np.zeros(len(batch), dtype=np.uint64)
+            for j, i in enumerate(keep):
+                block = labels[i].astype(np.uint64)
+                offset = 4*block
+                new = (block != 0) & (((names >> offset) & 15) == 0)
+                names |= (new.astype(np.uint64) * (j+1)) << offset
+                result |= ((names >> offset) & 15) << (4*j)
+            valid = np.ones(len(batch), dtype=bool)
+            for j in dropped:
+                block = labels[j].astype(np.uint64)
+                valid &= (block == 0) | (((names >> (4*block)) & 15) != 0)
+            dest[occupied][sl] = np.where(valid, result, DEAD)
+    return dest, masks
+
+
+def occupied_factors(u, earlier, d):
+    """Occupied U, with d either None or the simultaneously occupied D site."""
+    factors = []
+    for mask in range(4):
+        legs = mask + (4 if d else 0)
+        wedges, star = motifs(u, legs)
+        num = SITE_WEIGHTS[site_type(u)]
+        num *= prod(BOND_WEIGHTS[bond_type(u, q)] if mask & (1 << j) else D
+                    for j, q in enumerate(earlier))
+        num *= prod(WEDGE_WEIGHTS[w] for w in wedges) * D**(3 - len(wedges))
+        num *= STAR_WEIGHTS[star] if star else D
+        if d:
+            num *= SITE_WEIGHTS[site_type(d)] * BOND_WEIGHTS[bond_type(d, u)]
+        factors.append(num)
+    return np.array(factors, dtype=object), D**(9 if d else 7)
+
+
+PARAM_SHIFT = 56   # four bits for each of at most 14 ordinary slots
+
+
+# Each run uses the same ordered child-word lists. Until we reach
+# the output side the combinatorial transitions are independent of
+# supplied child weights and endpoint parameters.
+CACHE = {}
+FIXED = 1 << 86
+
+
+def advance(keys, mass, ports, vertex, neighbors, keep_ports, d, far):
+    full = ports + [vertex]
+    keep = [i for i, p in enumerate(full) if p in keep_ports]
+    near = [ports.index(q) for q in neighbors]
+    if vertex in CACHE:
+        new_keys, masks, indices, out_ports = CACHE[vertex]
+        return new_keys, update(mass, vertex, neighbors, d, indices, masks, len(new_keys)), out_ports
+    dest, masks = successor_keys(keys, len(ports), near, keep)
+    require(keep[-1] == len(ports), 'U retained')
+    out_ports = [full[i] for i in keep]
+    u_factor, u_den = occupied_factors(vertex, neighbors, None)
+    endpoint = False
+    if d is not None:
+        # Immediately following U, D only sees U and replaces its last slot.
+        # An occupied D inherits U's label, or starts a fresh singleton.
+        # An empty D drops U, rejecting a disappearing singleton.
+        width = len(keep)
+        shift = 4*(width-1)
+        singleton = np.uint64(width << shift)
+        vacant, occupied = dest
+        only_d = vacant | singleton
+        both = occupied
+        only_u = np.where((occupied >> shift) >= width, DEAD,
+                          occupied & np.uint64((1 << shift) - 1))
+        dest = [vacant, only_u, only_d, both]
+        out_ports[-1] = d
+    else:
+        # The two spare bits store the outgoing parent parameters.
+        carried = keys & np.uint64(3 << PARAM_SHIFT)
+        dest[0] |= carried
+        dest[1] |= carried
+        i = vertex[1]
+        if i in (0, SIDE-1):
+            endpoint = True
+            side = 0 if i == 0 else 1
+            require(neighbors[side] == ('LR'[side], SIDE-1), 'far contact')
+            # The incoming child's chosen far parameter fixes our U
+            # occupancy. Fork the surviving branch into parent cases 0,1.
+            forced = far[side]
+            branch = dest[forced]
+            dest = [branch, branch | np.uint64(1 << (PARAM_SHIFT+1-side))]
+            if forced:
+                # The known wedge between s and d is already paid.
+                # For an occupied parent neighbour, include exactly the
+                # remaining incident wedges and the star at this U.
+                a, b, c = corner_rewards()
+                extra = []
+                for mask in range(4):
+                    s = (mask >> side) & 1
+                    inner = (mask >> (1-side)) & 1
+                    extra.append((a if s else D)*(b if inner else D)*
+                                 (c if s and inner else D))
+                parent_factor = u_factor * np.array(extra, dtype=object)
+                parent_den = u_den * D**3
+
+    new_keys = np.unique(np.concatenate(dest))
+    if len(new_keys) and new_keys[-1] == DEAD:
+        new_keys = new_keys[:-1]
+    require(len(new_keys) < 2**31, 'transition index')
+    indices = [np.searchsorted(new_keys, v).astype(np.int32) for v in dest]
+    if d is not None:
+        CACHE[vertex] = (new_keys, masks, indices, out_ports)
+    values = update(mass, vertex, neighbors, d, indices, masks, len(new_keys),
+                    endpoint, forced if endpoint else None,
+                    parent_factor if endpoint and forced else None,
+                    parent_den if endpoint and forced else None)
+    return new_keys, values, out_ports
+
+
+def update(mass, vertex, neighbors, d, indices, masks, size,
+           endpoint=False, forced=None, parent_factor=None, parent_den=None):
+    u_factor, u_den = occupied_factors(vertex, neighbors, None)
+    u_coeff = (u_factor * FIXED + u_den-1)//u_den
+    if d is not None:
+        both_factor, both_den = occupied_factors(vertex, neighbors, d)
+        both_coeff = (both_factor * FIXED + both_den-1)//both_den
+        d_coeff = (SITE_WEIGHTS[site_type(d)]*FIXED + D-1)//D
+    if endpoint and forced:
+        parent_coeff = (parent_factor * FIXED + parent_den-1)//parent_den
+    result = np.zeros(size + 1, dtype=object)
+    # The last entry of result collects rejected configurations. Every
+    # nontrivial weight product is rounded up on the 1/S grid.
+    for sl in chunks(len(masks)):
+        def add(branch, weight):
+            np.add.at(result, indices[branch][sl], weight)
+        m = masks[sl]
+        if vertex == ('U', 0, 0):
+            # The near parameter of each child is the occupancy
+            # of this tile's apex, shared by the two children.
+            lv, lo, rv, ro, caps = mass
+            ii, jj = np.divmod(np.arange(sl.start, sl.stop), len(rv))
+            x = (lv[ii]*rv[jj] + S - 1)//S
+            if caps is None:
+                y = (lo[ii]*ro[jj] + S - 1)//S
+            else:
+                # Discount exact total five by 77/1250. Use positive
+                # combinations of the two lower sets H+K <= 4, <= 5.
+                left, right = caps
+                weight = 0
+                previous = 0
+                for h in range(6):
+                    current = left[h][ii]
+                    other = 77 * right[5-h][jj]
+                    if h < 5:
+                        other += 1173 * right[4-h][jj]
+                    weight += (current-previous) * other
+                    previous = current
+                y = (weight + 1250*S - 1)//(1250*S)
+        else:
+            x = y = mass[sl]
+        if endpoint:
+            if forced:
+                add(0, (x*u_coeff[m] + (FIXED-1)) >> 86)
+                add(1, (x*parent_coeff[m] + (FIXED-1)) >> 86)
+            else:
+                add(0, x)
+                add(1, x)
+            continue
+        add(0, x)
+        add(1, (y*u_coeff[m] + (FIXED-1)) >> 86)
+        if d is not None:
+            add(2, (x*d_coeff + (FIXED-1)) >> 86)
+            add(3, (y*both_coeff[m] + (FIXED-1)) >> 86)
+    return result[:-1]
+
+
+def child_inputs(table, far, offset):
+    # Fixing a far parameter b leaves two entries X[0,b] and X[1,b].
+    # Both are on the 1/S grid.
+    names, vacant, occupied = [], [], []
+    for w, row in table.items():
+        a, b = row[far], row[2+far]
+        if w in ACTIVE:
+            names.append(pack(tuple(x+offset if x else 0 for x in w)))
+            vacant.append(a)
+            occupied.append(b)
+    return (np.array(names, dtype=np.uint64),
+            np.array(vacant, dtype=object), np.array(occupied, dtype=object))
+
+
+def reverse(w):
+    return decode(pack(w[::-1]), SIDE)
+
+
+def transfer(table, far, steps, output, left_table=None, bounds=None):
+    left, lv, lo = child_inputs(table if left_table is None else left_table, far[0], 0)
+    right, rv, ro = child_inputs(table, far[1], SIDE)
+    if not len(left) or not len(right):
+        return
+    keys = None if CACHE else (left[:, None] | (right << (4*SIDE))).ravel()
+    caps = None
+    if bounds is not None:
+        def prefix(bit):
+            words = [w for w,row in table.items() if w in ACTIVE]
+            return [np.array([cap[w][bit] for w in words], dtype=object) for cap in bounds]
+        caps = prefix(far[0]), prefix(far[1])
+    mass = lv, lo, rv, ro, caps
+    ports = [(side, j) for side in ('L', 'R') for j in range(SIDE)]
+    for i, (vertex, neighbors) in enumerate(steps):
+        if vertex[0] != 'U':
+            continue
+        keep = set(output)
+        for _, later in steps[i + 1:]:
+            keep.update(later)
+        d = None
+        if vertex not in output:
+            d, ns = steps[i+1]
+            require(d[0] == 'D' and ns == [vertex], 'fused neighbour')
+            require(all(vertex not in later for _, later in steps[i+2:]), 'last U incidence')
+            require(any(d in later for _, later in steps[i+2:]), 'D retained')
+        keys, mass, ports = advance(keys, mass, ports, vertex, neighbors, keep, d, far)
+    require(ports == output, 'output side order')
+    for key, value in zip(keys, mass):
+        yield decode(key, SIDE), int(key) >> PARAM_SHIFT, value
+
+
+def verify_upper():
+    steps, output = geometry()
+    verify_averages(steps)
+    words = partitions(SIDE)
+    require(len(words) == len(WITNESS), 'witness length')
+    table = dict(zip(words, WITNESS))
+    for w, row in table.items():
+        require(len(row) == 4 and all(type(x) is int and x >= 0 for x in row),
+                'witness range')
+    empty = (0,)*SIDE
+    require(all(x == S for x in table[empty]), 'empty witness')
+    # For endpoint zero occupied, require an occupied neighbour in
+    # the parent (parameter 2+b). A run continues through the other
+    # external bond into the *far* endpoint of the left child.
+    global ACTIVE
+    CACHE.clear()
+    ACTIVE = {w for w,row in table.items() if any(row)}
+    require(all(reverse(w) in ACTIVE for w in ACTIVE), 'reflection support')
+    total = {w:row[2:] for w,row in table.items()}
+    caps = [{w:[0,0] if w[0] else row for w,row in total.items()}]
+    for h in range(1,DEPTH+1):
+        left = {}
+        for w,row in table.items():
+            prev = caps[-1][reverse(w)]
+            left[w] = [row[0], prev[0], row[2], prev[1]]
+        partial = Counter()
+        for bit in range(2):
+            for w,p,x in transfer(table,(1,bit),steps,output,left_table=left):
+                if p >= 2:
+                    partial[w,p-2] += x
+        caps.append({w:[min(partial[w,b],row[b]) for b in range(2)] if w[0] else row
+                     for w,row in total.items()})
+    while len(caps)<6:
+        caps.append(total)
+    # Enforce monotonicity by clipping to each later upper bound.
+    for h in range(4,-1,-1):
+        caps[h] = {w:[min(z,y) for z,y in zip(row,caps[h+1][w])]
+                   for w,row in caps[h].items()}
+    sums = Counter()
+    for far in [(0,0), (1,0), (1,1)]:
+        for w, params, value in transfer(table, far, steps, output, bounds=caps):
+            sums[w, params] += value
+            if far == (1,0):
+                # Mirror the entire enumerated contribution for (0,1).
+                sums[reverse(w), (params%2)*2+params//2] += value
+    require(all(sums[empty, p] == S for p in range(4)), 'empty configuration')
+    for (w, params), value in sums.items():
+        require(value <= table[w][params], 'failed upper inequality ' + str((w, params)))
+    return UPPER
+
+
+
+# The witness is stored once per reflection orbit. A parent parameter
+# opposite a vacant corner does not affect the response. This compression
+# sets entries equal. The checker uses every expanded entry independently.
+def representative(word, a, b):
+    if not word[0]:
+        a = 0
+    if not word[-1]:
+        b = 0
+    rev = decode(pack(word[::-1]), SIDE)
+    return min((word, a, b), (rev, b, a))
+
+
+def expand(values):
+    words = partitions(SIDE)
+    keys = [[representative(w, p//2, p%2) for p in range(4)] for w in words]
+    reps = sorted(set(k for row in keys for k in row))
+    require(len(reps) == len(values), 'compressed witness size')
+    data = dict(zip(reps, values))
+    return [[data[k] for k in row] for row in keys]
+
+
+UPPER = Fraction("3.105585")
+DEPTH = 5
+
+SITE_WEIGHTS = {(0, 0, 5): 3311412825,
+ (0, 0, 6): 7316946164,
+ (0, 1, 4): 3043299519,
+ (0, 1, 5): 3825803161,
+ (0, 2, 3): 2918441292,
+ (0, 2, 4): 3190891972,
+ (0, 3, 3): 3140984390,
+ (1, 1, 3): 2887448770,
+ (1, 1, 4): 2781691327,
+ (1, 2, 2): 2846419481,
+ (1, 2, 3): 2642257522,
+ (2, 2, 2): 2634789899}
+
+BOND_WEIGHTS = {('inner', (0, 0, 5), (0, 0, 6)): 5298202352,
+ ('inner', (0, 0, 5), (0, 1, 5)): 8010515883,
+ ('inner', (0, 1, 4), (0, 1, 5)): 9226236598,
+ ('inner', (0, 1, 4), (0, 2, 4)): 10230489551,
+ ('inner', (0, 1, 4), (1, 1, 4)): 11657016272,
+ ('inner', (0, 2, 3), (0, 2, 4)): 10616475702,
+ ('inner', (0, 2, 3), (0, 3, 3)): 10826763541,
+ ('inner', (0, 2, 3), (1, 2, 3)): 12249595521,
+ ('inner', (1, 1, 3), (1, 1, 4)): 11545495584,
+ ('inner', (1, 1, 3), (1, 2, 3)): 12192668986,
+ ('inner', (1, 2, 2), (1, 2, 3)): 12160947952,
+ ('inner', (1, 2, 2), (2, 2, 2)): 12231978098,
+ ('outer', 0): 4618775592,
+ ('outer', 1): 8546013443,
+ ('outer', 2): 10000000000,
+ ('outer', 3): 10000000000}
+
+WEDGE_WEIGHTS = {((0, 0), 6): 5101079539,
+ ((0, 1), 5): 10000000000,
+ ((0, 2), 4): 10000000000,
+ ((0, 3), 3): 10000000000,
+ ((0, 4), 2): 10000000000,
+ ((0, 5), 1): 10000000000,
+ ((0, 6), 0): 14714196357,
+ ((1, 1), 4): 8578121323,
+ ((1, 2), 3): 9108183149,
+ ((1, 3), 2): 9415265203,
+ ((1, 4), 1): 9739463421,
+ ((1, 5), 0): 11957255621,
+ ((2, 2), 2): 9516738028,
+ ((2, 3), 1): 9686550168,
+ ((2, 4), 0): 10659832903,
+ ((3, 3), 0): 10429986346}
+
+STAR_WEIGHTS = {(0, 0, 6): 9181833572,
+ (0, 1, 5): 10000000000,
+ (0, 2, 4): 10000000000,
+ (0, 3, 3): 10000000000,
+ (1, 1, 4): 10396756264,
+ (1, 2, 3): 10225594167,
+ (2, 2, 2): 10055110502}
+
+# Positive integers in units of 10^-22, or zero.
+WITNESS = expand([int(s) for s in """
+10000000000000000000000 58286245705838837238844 42425539919416523915175 20062843628177855492823
+10476389889780071129622 9710822409120986042908 26738024594547780132814 16955105351038111116680
+17571103939993588660685 846241053266191534111 710243553334146404677 61570964078272387709490
+44643863961790186678514 5080846899311849407255 2278591726084641388983 2083055671962838473200
+6521026805691980676727 4310401583648231227386 6889674333652466842182 24580749538565356203
+12538835852445940137 3664388265328974436664 3423500795155625664457 9633747911175336575696
+6034148810981529997833 17318675530018026176294 393359494070607620953 317914672782388108008
+72275559538843934248576 52601230246778456489665 403013172158215027264 185122064885422654701
+172764217285385907053 394646307762562473243 270806945804348379870 21224712016608329179235
+57721637350685696747 29444266324716093613 10451899224239606933651 9688582497181404962206
+28935781751386269178284 18543274821983144473592 4760402732009492710042 214794006145027291388
+177966659841122844255 15700979659318679004799 11402509342908735412437 1134124011613955596012
+520009919899741893113 476973160201797363734 1445088443345709794397 953471365530292325197
+1956834873054739132315 12174444756880384734 6210281104800829044 930057430161616294218
+866268094987765746585 2760860675664265073693 1769048755451911869586 5904499966245756459316
+31590396756234965896 24326751921679955204 235597532720145177998 200561482356914795589
+21354280306501123298802 15477934986491517221908 5786023251146782355 4663541868324234345
+4558167276915701971 0 0 1791864767644086309240
+1040222106460396071 530625570328060586 796618085708574452664 727475866294494816212
+2325884508023672303523 1537307997243625989903 2317260628965057411844 4176272262805936055
+2130349698909257586 0 0 1285251682557607688651
+1201924233296961797013 3234205589648210810161 2009023346126328490869 211483331085187895027
+166590284973839181105 81267724430004566471553 59180704228075171613455 175432934707079046799
+84706412355440036805 79289525787863673196 158429638512881457158 109186824508069515311
+25482844469288683519892 37693388577325981706 19227697322737392124 12791705548886349586014
+11856510397420603197816 34498279775518505552157 22051701462706518874768 375267264841959574673
+20342673946888278209 16845783464051234963 1062358546058674718671 775654934915668420326
+97251059154234917315 41898779622550168245 38448818160140012420 117839212758040438184
+79338996267131010193 124193807396683862654 1078037781175297306 549915646782227083
+52760836979020460380 49063069213392315055 174698689672184541422 114273039665867114784
+18887214995833792041680 79007961219546250787 59870047048353009986 746838435443365755706
+630475058403444366118 66000699321113884820989 47870456715788538559764 13419528904997780721
+10943045712919297151 10654496903109561806 0 0
+5161044302059861754728 3025441689545307271 1543301869897715075 2324229223396026278171
+2126132863851788179499 6680767605520209206916 4410050838860323230151 7622328318196410767982
+10631114259891773569 5423015942790503650 16194214440202533024 8260797593109547865
+3959503317055446114381 3696063749307788026677 10706654513272240158984 6746454985719623209662
+105590006204492499465 84550310734771566557 19085538027041502040504 13897781036575749258333
+100561521257605326896 46972396998846638675 43880357390622412931 96021206277806213370
+65968673064019734201 5514936896788269482528 16701273560947207508 8519452483698947490
+2678234635458077161907 2482694219552354364389 7549910212392608732657 4852938221135410512553
+1074453773209405327283 47114884852402314636 39047358100394763577 3553262030917143654563
+2580583991534953214320 262079327278572082883 119638753338845924002 109674938304359110425
+334882655105642884630 221139128168609325198 436366867031245733722 2480764405248869829
+1265457654869451144 208910667340966998973 194596364547223732445 616150331095704217877
+394477364205789229890 1707975979985731085354 15697657507658081215 12058341855368656312
+54536242948967049438 46537660838377094969 6016641754877724013185 4365776147383855221307
+2843737406392544986 2295863013346052654 2242744675826969278 0
+0 462514281462622009467 529805398868869846 270257947982172577
+207177868188715801068 189495081752612086479 603233103117592345255 398211505417868580348
+698533450339621359016 2081130183979595927 1061601059949361355 0
+0 364563285902291256413 340442949876735012627 979615627108803149748
+617171041402455322622 20097810185912452774 15391681727862413076 104053230996902033174
+85115232778841653367 25162503994276734786695 18305970817235970304893 13086045541756579410
+6744360517360192690 6331162723288091084 10453765502477056771 7258602663388206197
+116345273239977509139 5020209094001844 2560848589091453 52483683725807681042
+48916550689304142894 117176361363863466847 80282534653469857234 7442072129381643863511
+4199960259229808388 2142433134297030647 13754292810081566925 7016174162692189387
+3688850296765122105392 3418641304995987395544 10151157792398657342404 6497381550159337937345
+5242314943622101336 484593876775583343 409864987329487893 10508701505782713955
+7749655855983952598 2641044961896597040 1030099231227499826 940083099499205186
+2989910783086387322 2071731153473507879 0 0
+0 0 0 0
+0 1890935871445945680 1372928122184053930 74098403364260346030
+61615216596426309812 5665916016910037544819 4113244967295637821714 257510050576554710
+218464227716921465 209924351568756974 0 0
+402301149230471707941 97140719024538418 49552253421982102 185131252852266461884
+169842735775655728770 514411855373993129326 339002866974324260086 709615669282097488724
+267405283225741606 136405561888333011 4094999474896700732 2088891803361129845
+337722522735234911840 314482683938432233673 1002847309970066880247 642382577574544810784
+2007086906622716493410 5708995436282200600 4287209014261640747 0
+0 85719235190506292560 72958440716228284418 7346944646407396195543
+5322187702537514164547 932374139926432151 765182443009888099 743376650907169601
+0 0 0 0
+0 0 0 0
+0 634838114352260229901 234706969593088428 119725892025199851
+0 0 281869803249336983720 257228508336666480961
+824539629915476829370 545088253545634587872 774819920447189086632 776564752943576263
+396131857194906710 0 0 0
+0 440372669464425200992 411940836248717093260 1081629689390118526094
+668169692716387986220 135523331782678845698 104905550904557717113 99295203293929485965919
+72293441734191832281909 98185299993656799389 49069663319193579030 45995539215521021384
+83118452267697869735 57542790242200714257 32090733682958081374182 26935094109027486395
+13739805744059955476 16324772370009983379902 15127981497778935082721 43312096434597195937500
+27619207917533930007892 10032697141929183393 8320149840199987917 479299298176785251724
+350675526616701163652 48275465146227674110 20632768736937876289 18942047450433358632
+56866351611315445192 38537512421809869482 53978522768456929302 483469270811173673
+246621520507012657 22601454147640250709 21023904771297462907 75667490356887854783
+49638071338701126798 59767465520824290468 44374326017107930051 1070095601827210224367
+902000963013584317052 89220987896727823596166 64694461540234087237878 9239144067577847531
+7655341030802404216 7412974624873237481 0 0
+7082353184968128712030 2662226689911060965 1358023009608500985 3188968920097938752889
+2916140697898687017542 9159721746149673826665 6047670080308654716462 10193422567820769053526
+8243628496470128270 4205140465046110677 26039802684197600400 13283110467195767633
+5332145125588224621183 4977375109269842057281 14324863979844417727350 9012466224191595376425
+10872307140775815810 8702002709800754112 1462403104180118595946 1066955929760443483323
+10351409472575403507 4834641469677602999 4516173428043823431 9871380203827374162
+6785953376776360062 407309217612951274257 1725414215120738482 880147514905214510
+190185878736490419916 176390799776227104323 559061348779533728859 362153189312013276680
+4443258259931581744 3659613285921972225 314102296757598556388 228849697676503684163
+23203166930938117288 10500441971641252815 9644253154801447036 29010616066434242143
+19272119198818300681 39914108471416857166 274527046415400335 140038429937170169
+17981695841872945286 16744626588373933210 56089839088090979666 36351902831218765866
+1486403769086683789 1141004342943095757 2924661641739447448 2503752460955603805
+397223103222907533705 288712997283712795305 268857554608876990 217103557283220606
+212048800398543329 0 0 28223751985349014235
+50447325801508483 25733582144334163 12683606356441339599 11622198738924236286
+36944100294412423810 24382812257728015381 48878593922819990256 197259082803409891
+100623427117038080 0 0 24106610499812757692
+22490226699379439225 68614241869303102886 43766069930398047994 57488381715447550019
+43599577243364140076 382953905918798839792 311228454223745551466 88459001465011510845216
+64365027651402320074681 34543797490205634983 18221867234573766327 17111019176570597435
+26312717065966680260 18330562569537332558 20282962720276550 10346500612270246
+185766832827724374944 173259713571807805189 404060618479964855921 276997718802324058296
+25900814112688710366684 12594625567733657313 6424618678493237501 53780381929818352888
+27433800586180176820 12750785254075556185427 11815873277554289622060 35431958267466336920393
+22712274952599988964153 1218146681687845389 1030087044863791453 25841566387181614737
+19100867416063801140 6647862939790789286 2614606289989507781 2388744828159622359
+7365574608934900283 5119337918421821080 0 0
+0 0 0 0
+0 6057793929554412729 4367662461106376193 235621522811232317341
+196076717513177789521 18347891962393239051466 13317748248343683759032 800499794778449198
+683649692052534732 655340212321808217 0 0
+1316766511993317789742 320607928299258578 163544654308852656 604858592167037828480
+554690783991115057839 1687512505295820641749 1112353841052956676672 2277897186119925421189
+866445215894874545 441980596246578105 12432609476023105764 6341972981451891737
+1089661367014660570130 1014609671624053938155 3222936233001527650544 2062938327826851214742
+16218529920240187196 12059165148421804089 23240318955074280340 17962638250365360344
+280890472909386991474 239353941283993697232 26827296014049251127176 19444427348655328735561
+2531178221466320465 2093491947607410405 2028434087469270075 0
+0 4323207155434793752 0 0
+3476135206536472918 3400365875348031393 0 0
+2201014883493852825059 715962858182623788 365218348655933971 739311334361228358
+377128592066084635 982032158309855685019 896899455458156497079 2867433211651086444328
+1893988437505885746859 2952531619285981290269 2232363844946818092 1138746553306158375
+3056651950378663319 1559222472192103155 0 0
+1615390921946589508629 1509653908191360971447 4136712128045363923157 2579011655804062663755
+61089264783604343632 47815256047700786455 22868341086697911990200 16654619063604960693681
+23592973622399552626 22095213170731089689 42660209336656792004 29442796984581521593
+11348943558047868991 5789186377322387513 3532451082650593376933 3273710408021624496123
+9622338707287713122085 6159491160964963851754 5362631145883296411 4443292770649157498
+272479037189407684306 199049823638117670544 25699128195021277675 11045450381264570323
+10136925592322378401 30871168770890250987 20826072776654836958 31478064243216632643
+275445033767827507 140506702587222925 13324246542787429680 12390674109733228106
+44252016125412357503 28966248197475779648 24354494731266165646 18306413832087687927
+193223768807534099224 163453775578579034445 18022953588769765609357 13072077848455194715172
+3987187947819530328 3271190500206452965 3178331303381733641 0
+0 1389774354449462567818 993644487957886516 506865956656210582
+626899837716566460389 573507732382253151982 1805013856539815220171 1191014863030559201019
+2095313099959223435143 3309427639130839709 1688165361577140017 3816716805447152930
+1946937600242391420 1081688631190059757259 1009347709012197863432 2949414306753313508303
+1861606715455766947188 24292608758737905227 19453794173704883324 4559340402256266133741
+3319345774986402486384 10834325235969655393 10118514090749197981 22202092917255476963
+15249726970843211286 3840095644625566001 1958863332060249068 640263522825900849301
+593393153509888596209 1805428049146899360800 1160279660875262325304 11358163316804307294
+9416551416593793318 867726658456045296664 630077550788940426996 63555243554496085312
+29075850594999712133 26653686444245922386 81303948928954337950 53669212487071045817
+106795067447555819263 600317745517353667 306226856855718112 51073511977527651096
+47560780976128973208 151039613292879362772 96723409822499339245 3378703564173208847
+2585124086379738491 12955164309609767861 11057266487794819785 1421761485394303081709
+1031397033567912346897 601626363537112255 486987648868394133 475292725004987065
+0 0 109660002493549933040 118454063234870036
+60424359827880772 49162202077912596846 44954338294592973216 143238614181461533515
+94538499221079302232 164242727657808347542 449938945314299076 229517434774201123
+0 0 86047976165577640118 80343356762469873151
+230657316431353807962 145221480678072271953 10347129439515520382 7910632851899551460
+24803339806212685790 20350404949418883679 7495835691868160122198 5454431985117654813067
+3439060388129158773 3228480240165359757 5271320648991051133 3662052693539572511
+2775576814471299 1415843809722234 12699316099241202919 11832006901614487444
+28600099194725911098 19582799552395335763 2180856680371667323 1112472338973537564
+3200878002560328677 1632793328569569019 1084124846652703005879 1004572887240136325194
+3012285040984891693050 1931054743646684335179 244392060675937488 206698154393648439
+5281988434123101664 3896602461298409614 1332173263193048654 520233429863273820
+474849331923022901 1503225395388946967 1042089576809352347 0
+0 0 0 0
+0 0 994321921764591057 720792390897589898
+18919454290903942040 15795762076532260648 1544703180418167398625 1121073757091844563805
+134503209400837758 114280917695010709 109753492489585861 0
+0 51411417517885498 26225372997147186 50449627016919476597
+46272603542078368997 140969641588606208610 92859957253240386910 192318320942791616546
+140995666886656874 71923011144318515 959165599160603154 489278001239082785
+92079094003618671555 85728740858139387133 272326950543996873511 174300035021040036765
+2935407250433821154 2200612868492653077 0 0
+24013306378056560771 20468724018187188507 2288883311023816313768 1659095329205670099615
+475756391961262903 390938555339126414 379632733734363646 0
+0 0 0 0
+0 0 0 0
+188488137722162309163 122267077307069838 62369408634442511 0
+0 84052623412236536494 76760283237795393086 245751153124874298362
+162346695701255996914 251081762768741757753 400047615718645707 204067470716811738
+0 0 0 0
+137530517440302840760 128530662595770610313 351827367611567409789 219354506287505017504
+14669371824360874762 11163190659408156903 60811859832168831467 48352618114174310618
+32374054910361178549750 23567798786378970632427 4798734627268558739 4502802011603311279
+7226844518224337638 5032772671314340516 748410522415706 381770160266706
+25651897499486204027 23993000675823538196 50144301169851804995 34492573602525303419
+3194674109092302895 1629628673166379726 10172625289994266258 5189137072470369466
+5138773012519189942183 4762268725159066184994 13804484590238019769970 8816109201005517537198
+825333279624627334 685280726317182449 34735530837143660521 25506452768215130169
+1690125682556856038 1552612851279878330 4511261905183294556 3084886905201346614
+3707052271864869986 35283320042235204 17998302193543463 1511481911438686201
+1407301284042536091 5154643493049245948 3399300067971031971 12833758860626560
+8699387094208330 6588467249706977730 5456037618724636366 356247002846037039148
+259889607784123399803 1234047174949441 1135103147246273 1060320983410355
+0 0 912609901969493 465529569802538
+13612795134065817493 12489172543354196913 38556582049762296548 25893346916447401718
+42153951843187636301 1941168260578353 990205369579246 359392617781325192
+183329032903196518 18006274417411247558 16740957397622633924 59398151383726087091
+38809748663631272147 7233410929683088990 5286786472985318146 20607352623790964851
+15819145037923192966 306390755020230221018 258571793499845804798 26714127741321842535172
+19370129461312191043732 1038369234993169081 872232294349502475 840646754590571900
+0 0 0 0
+2995412853065477664 2925498234352901894 0 0
+354859627197370292 181016718351367258 706060397056680828 360167024472405069
+944536241929392755834 863849043350254502949 2713388396195256513366 1790759279617707977473
+3072750020342348564740 1017520555267474229 519045328498683173 2727900247207936313
+1391523613546542869 6773729538599123669 3455333315206788291 1602460020798506523665
+1495675567478767509222 4320729710525562095036 2720077474578805332151 250849936101047017
+203703732158279864 17214164137038482240 12606229522381968024 122046854806784964
+113883321947195405 264842866269945550 182127931052598768 35258925527676555
+17985858357635568 1820879314701602471 1691743221362912106 5926994890841386652
+3905151338039883672 137025853679281549 112232543624560341 8163059609397030521
+5974773895689557743 270803042468303542 249635599980045801 715405916183456452
+479828706432878410 1102868336190108507 10302654401953321 5255465956719237
+453021731525443938 421695277877359693 1536837040220238643 1012057274551383409
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 1615882113822618449 1199473645030316351
+40992008943270966462 32935368509326933516 7883441072222449053087 5739175250123474958386
+448946279467560972 421751314691753106 530123714779970787 373102231938496872
+963532010376270 491505342330192 18558383230001321285 17332755726641184327
+38411599867070899718 26374949153103060575 388570035233651705 198212665619889013
+6326533257790486510 3227214935411806233 1108590251473389326487 1027506238692541401525
+3121157122952421536511 2005306311783811856753 24605675052924970 20796849606972130
+483333494552619345 360027972356665604 54433275117228592 49880086094978934
+138644582247006454 97362548891293780 0 0
+0 0 0 0
+0 203776283907508806 145290501957487901 18852559191824054975
+15658810252576181328 1449446897131377032242 1052335202139504655162 25620574315979319
+22120655678472372 21120830762403733 0 0
+11339246545236122 5784239853958043 48781970227976881316 44714000639900428058
+136773299808163328884 90273711959746715667 177501594486919045402 29609774295014892
+15104181381070857 957595920155960131 488477295493744524 85336567108990363934
+79481267767510938028 250903512835039740892 160497878400849107450 453100563821240316
+329340074372887611 5952368354790307575 4596248842097853081 22689559817481268212
+19361584741146656026 2504728058562001868915 1817084936604584644027 63496821437183506
+53587452105500255 51563597929596648 0 0
+0 0 887313562655504959 867791608066486540
+0 0 22886968851917008 11674824852024409
+191102761568118872 97483038688152663 86244028042471044399 78873101187569173016
+251017407394559591283 165661225882861619374 290506683664065665230 64232975469247756
+32765751689526853 783895270624764246 399871212570285085 0
+0 151838637872055929462 141772708014816055389 407842369979503141520
+256856839359825388225 4402232268178489028 3320191995945395931 0
+0 43748206477179476040 35786647464572858037 9972268072174770292549
+7252203831978266679315 1352712572982105828 1270210230243997449 1875305394722339900
+1309155521428526006 0 0 0
+0 0 0 1819351245913905
+928065541478558 0 0 22060182482132534646
+20559534924455644817 49237534729226675040 33730247897341752647 989816224405594149
+504913128968560911 0 0 5782900235659823576
+2949903406820260127 1469042725735233700935 1361178649340229473986 4030003041380230688340
+2577268300899036024277 87194244290528883 73729770169676268 1823519579649520502
+1349871551820610899 187971209897411308 171820716049062585 520355243760972712
+362381578902573067 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 491726803127819554 352648074807756509
+0 0 30656385290318503151 25479050597712344512
+2318611905468872524950 1682864133839407083660 54524537037581659 52163797997167625
+0 0 0 0
+0 0 0 0
+26535743338630545 13536093739684374 0 0
+75703733583702137456 69445475238264523996 210019852207952856249 138369366678158921963
+71004903833060538 36220166211148800 0 0
+1721504674648091681 878153227214022533 138245366267307091130 128706993028309801125
+411000612339283838415 263244098981079040212 1236654221755088422 914540148108939348
+0 0 0 0
+34514489242738477515 29367022058199502948 2860515332577966973738 2071102221465369874754
+188285761333094154 156373831544539852 151296938721101312 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 56817288056413255
+28982950556603887 0 0 0
+0 111484504481846810609 101691378906969432522 326203109533482193961
+215628243882971908086 296556177792032596430 171081739425878719 87270156048187928
+0 0 0 0
+0 0 171253806878736425379 160212059549473331833
+414254760405486505138 254900789032394860246 208149046019579023193 158930919834692312154
+121566347075806897166 302534890928265660647867 220150600269934990649290 160210931783538796935318
+69699197291147128170 65372076056232431355 53750504349385531955 50411287164714418258
+108169569690618957992 75235348181945356852 84400418795815678603 58664295404374068935
+44667198620330882120 22785093294661884489 33781533851565048385 17232229112625421526
+51007878732844025293503 47255740531163574758012 37128320672213712683174 34398868172415779653762
+133896551715497018619772 85210524358066805916679 97445240246546909190784 62016203522272741466282
+12678381929614786911 10520624744656441666 9922502441004398076 8233185690777625275
+556385123730536237941 408200896018175232727 440658569764048255180 323160394075925339053
+25982792528887782742 23865069319633047500 20347312182178978711 18687722002710953785
+69839285383760975335 47639909532298310713 54900099383146981972 37414748306346368688
+568219954886746106 289853518552428290 448871120948467637 228972729071822225
+24961856764908240195 23237889460534203075 19908170520183941267 18530742663974821092
+84694521456526415671 55785057429315826686 67413077945634464900 44374896469393078705
+101580200625198367737 74307150485233763524 76632391500098036991 56163946195181167418
+3548304704878442183969 2988090313640240913707 2586485624831954543979 2177963844742599741622
+285677517720215838892273 207052000144575316653573 207926410699154011751944 150709539522677768985659
+12308706815883471882 11866920983064665249 9351196741135350561 9020806686461165392
+0 0 0 0
+4960994115750473263 2530642557695412902 3701363308735569819 1888094864059635357
+10307921309143301957790 9422602448525617679920 7504500706135891485716 6860233507198928437632
+29573225658623276679294 19521843229150188658850 21530268985282021709793 14213696103891781952200
+14269076072707176980 7278769199492102563 10739472816940359452 5478290504614116361
+90821105563105210962 46328568329731499576 66344195881553689326 33842702014280148793
+17055295249288975334423 15918679755645019913147 12412870758414711325202 11586291026844586227185
+45552431633730217086509 28610082086748374052832 33148092936619195647552 20820240920239876381004
+11331595657984208214 9072867387081719844 7264840630213346843 1383928335292417821645
+1010862726790576759939 1123932964880417495480 820777910116713138589 5061224924283345625
+4729092103026517392 4052423825733065242 3786269647874957335 10338551915384948908
+7117982968413866805 8281900189390934819 5700365903297468932 1790372294351832820
+913283147791061728 1433225761666229376 731099860760329145 176188146487374838745
+163476561976834376678 143540641685867276234 133172848557635958162 524637263708211606939
+340869839013346956347 426565056220652716324 277009896678194166009 4823531775438551412
+3966425885969372505 3843440113046576817 3161250942857619776 319676451407890777068
+233389905168266548197 257188150780597209189 187705345749121614574 10932852069583639046
+10050133009036322195 8762429260008502757 8053909137620724217 29755161412699528655
+19858102292255814040 23905611893325698359 15942640907868111961 306983801580994816
+156594878904924892 243702700177050697 124314685747220449 17988970141851611147
+16757861819801510729 14510183675483846224 13516020943673695294 57304193162885010832
+37331489515377656169 46083580303058471403 29998272061395642348 1392164174533804878
+1067814164162186387 1129077970617501607 866260544770403854 2510564234075902285
+2150501066868772376 2068366653757396773 1771529585091778452 352280731754349152319
+256205311362062877756 288652011328503245447 209900666052490747493 202705894506143098
+197945895955061020 164572829822323821 160718613755675456 0
+0 0 0 47588193830066634
+24275116184451896 38501450632212699 19639896204179890 11127916389568914303
+10200814551901903841 9134350183124045290 8372593756397270346 32462103923562839886
+21435356690867744985 26637824947321896326 17587248101093235116 184944030660348227
+94341421066169078 149936319535349853 76483709173473892 0
+0 0 0 21341953284927171579
+19911680076280858544 17493655437717777271 16320808198924587757 61329246447729968140
+39215077209685820018 50187506780907326435 32076056609653506857 107555437753256970951
+80397643887833176308 60207367983091701278 302534790306080303423642 220052486719325699482397
+160068563951886879692666 31425122499017846788 29503110360253395617 23725610043767815169
+22276327570288942219 40566581435117843660 28420194376683328812 31071760730630336098
+21751837248641494108 56416642759481126 28778578203946161 40310531422777869
+20562722704694872 668201656266798338369 623212162469587924174 487570423846387310252
+454759347139000874583 1448513362279399419031 992913928353934549520 1056291043171466298434
+724108411690301406738 25125780236126432112 12816860346391515530 18636954245102213112
+9506858596897007708 195566674280322275182 99760116068162933007 143084653657310056224
+72988619911620580480 43648078526133389232200 40439004905938018552547 31748851351759785899276
+29416063427448340128479 121163664403932536117737 77624076357102582690573 88129962150258496222933
+56464925888818013888227 1897533646728814350 1604359903292246638 1450299905850855806
+1226236591634697737 38640636165266973625 28677106978331518180 29700154963834186385
+22029838216546934402 4128899536151079374 3777110556185520030 3150486443877581695
+2881684250807409480 11049691554384328749 7721517347212577924 8489294945238067816
+5927977969010035696 0 0 0
+0 0 0 0
+0 0 0 0
+0 12852727351172965262 9162025173016152477 9477382043658107852
+6766086016109048489 824412159952527673346 685656834052141839209 601010553270473202315
+499784631158059766687 63568799319433795247392 46128628552918993221966 46261007645680694011503
+33571567912424065127653 1396119465032009185 1332712901372435678 1034687410437545099
+988262515987848754 0 0 0
+0 711708102426447177 363047963902806432 521763628683941087
+266155777047404553 2097345557468289489745 1923027809248782638019 1526456739133145168453
+1399643621472412002849 5845444313803050961909 3852165239081529746202 4254142281337350284254
+2803737928629522202507 1872247938964636193 955048565338742490 1377278365292175912
+702560648869928731 44024141220612529255 22457064600251304930 32161802884119760661
+16405991462953449425 3774310701098482767613 3513564093415314504299 2746429641170622937275
+2556822295674327505389 11169188908604386067936 7147272392435835008940 8128355058391992793432
+5201917983325646810400 30171511184643685575 22105511307701549568 22563757135243955182
+16562385151868985485 92245468523941033523 71349415384556694881 67659273232131209031
+52313060892188152987 963024959096356047983 820479059712146546746 701088824958561313006
+597301803862613084340 91094250466928894383046 65998943883760468054334 66240528416307355996651
+47995051856693731195947 3685354773774782264 3555809225154222685 2775149305454100682
+2679077220647605308 0 0 0
+0 0 0 0
+0 13833803485819322257 13534428356965877254 10133266416818495233
+9913172260766537313 0 0 0
+0 1464883144543096075 747248543565476645 1083205062921816881
+552551518301168710 2915670316065685541 1487306619175233634 2146017842974702313
+1094700770912716875 3348446869124316882527 3057269732887183955051 2435654702785446101832
+2223940343080072212790 9774188363849154459473 6454034650692421770657 7110053549020409757731
+4695244412592807781160 4225072808895833201 2155243245624379118 3152837926208066321
+1608287703516315644 12117897585654990520 6181435942988213438 8893092981259080946
+4536437464512519855 0 0 0
+0 5485958162959452266705 5126084636327697952041 3989003475026154377226
+3727538735545898873625 13992722564992274847385 8712209861739134142411 10171857177170020580804
+6333381811087973600750 4901499301613756023 4589817727539594159 4065630408330010737
+3807067248498823974 8869270183764398292 6122237059991359528 7355073044867831622
+5076746624940100140 2356274234313797476 1201954228493100341 1956226996752062869
+997886950677136589 523113477169702481562 484872059657331516692 441429040141511075391
+409149739055188199633 1459421423116705196499 938147347222164501579 1230143016986149501202
+790576041552000091662 1116577801593614077 925230334033977321 766733565958213555
+56908190092422481985 41581174489806393621 47155453315216927166 34452085842494634301
+2305588262762307698 2115984145079560244 1910648879006986970 1753472927971890959
+6436401908936749015 4343238270355376783 5334449684467439113 3599300510560212320
+57417190177934491 29288965400353338 47515993748287557 24238286348464145
+2782405641978787027 2587496104559870421 2305969588131294641 2144341977678661032
+9259219173036177357 6064395401148686954 7670112489000669582 5022678156166656035
+5045385532414830210 3791224321173663234 4191746339727732809 3149339337477642101
+24704398380494423972 20972569608866983675 17802256662196056046 2580989338035972191499
+1873420000598866319575 2180614434256650524536 1582708012849261269839 677242582643093703
+657963288177601888 562371684143549552 546343113022902937 0
+0 0 0 206238918705790601
+105204112835559243 171528995036178353 87498304692428181 87160752732099253809
+79785920778957016703 73741788096782362461 67499585363204068351 251906874430913273189
+166217225952918767896 213080639201161797792 140593298413542299591 685930824421225448
+349898769362451301 569967867703157752 290745142782803650 402981048635963282
+205563838180167651 344379683196479307 175670815560086266 154915621739719448769
+144506636034313525053 130896433568141283555 122101451343121589905 431469830095885936717
+273701086604120104318 364170584310894093761 230944626533058673668 2091382722955276402
+1954250023120003024 1722131054674990185 1609110532620800676 4186116701738653440
+2879482446559395522 3451895765940694514 2373966059061815258 791310560632238318
+403653810983572892 649632151595188717 331382527637876364 112412637141748577436
+104218477825035859414 93700976181712043040 86866356517355889505 323182985194656324790
+208566686366405615317 268996824744203028024 173535670994532272016 2023555748487488530
+1673591563703859947 1384501958699500650 152369026493472756873 110818127531331529768
+126648771028503529663 92093385527311343725 5163384687677576588 4735678483661588320
+4283643562536532395 3928514486554598941 14387670822983110453 9529294160416770582
+11947907454658876319 7910041788765993961 109443047069421348 55827768809163924
+90171338992716434 45997117233997874 8834764157931662915 8228387618431378358
+7355370113315783370 6850245744513438129 26583665106230274824 17103666425455886242
+22091630362757893290 14206331246015572925 776945655807762150 593077082207995105
+636156103461546459 485635488166935161 2073929598484163342 1773539701115600610
+1739567830423250316 1487444703488098922 256092656892708339656 186029249154955993173
+213323170347330740016 154941668615348297767 111090779861996428 108362904288130072
+90983755757213291 88751076565448800 0 0
+0 0 27789630325362601 14175711464908107
+22745187552188081 11602501083318402 8482043231480507163 7764782794942811685
+7083394978736343509 6483825466939789054 24758939267671645907 16346746070907294899
+20672063445461167156 13647365520933782500 103775990615139630 52936958236634467
+84960316530884616 43338933228265893 0 0
+0 0 15478857690396905824 14446592267012582905
+12896367673162858516 12036274021081363670 43022962718785974848 27316163652384406989
+35766828203373829572 22696591749190187654 630332927068800602 591664217428212241
+532993814910687891 500294459349972398 966127124297868116 671145420436270325
+817092617265190516 567604711667615229 520434927194765 265477995849417
+440418204326449 224660829069277 1311770855766255194 1221589919253430026
+1123044630414376725 1045855571186825832 2988306989597385951 2044362686108636195
+2557633778608810909 1749782695657790453 400439340814936270 204267292804171840
+338550039518635017 172697067951615015 313428643149787044 159882443850791087
+268708296034513672 137070239086121246 137167493338677011495 127097751937572042702
+116921081739662230393 108337653385353269165 385379198921518562049 247563272240656495616
+328374756954026014722 210928223008077855849 44872521768222915 37953788878355263
+32101835587180651 969294979990223703 715005959319430103 819879750590579357
+604779638008474778 95464278978049859 87124614313960756 80738083434421385
+73684457001288674 275860080195670388 191222266816284080 233335101292621645
+161741487155161502 0 0 0
+0 0 0 0
+0 0 0 0
+0 182539550614443683 132213333880715027 154303306402048377
+111758379206645746 182884531869649258340 132722148387833544653 156064476367375418870
+113257778171589815198 20922456343462737 20087802876412937 17684265074093141
+16978619021809279 0 0 0
+0 9471807049910491 4831644113965436 8007577062451544
+4084728751023729 5953695993781323026 5460240424344512322 5081696765654046588
+4660508934396224404 16741169269610101361 11025802537150519289 14286763361783965700
+9409293263376152048 25920118803557939 13222058767727856 21911943718986295
+11177456776464057 94744100417716257 48329719208177358 81208891466731641
+41425301464581649 10893044444805714128 10140396721601177121 9296133464427612298
+8653875193766149719 32176828925124249977 20593621247089713596 27456425248114459982
+17571910368454506970 538341308197398471 403479138853402115 455170055104052880
+341148695141485004 0 0 0
+0 2882315100011499394 2460787644166262953 2100815995748056944
+304149798543047605870 220635799643644214819 259002752707053647552 187880037415917924837
+71656137755650906 69579826645690164 60589949449608872 58834622266608006
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+22466622402346047 11460402784704643 18993473722965576 9688722018275390
+0 0 0 0
+10737356250710714326 9813304918085796313 9152258748357792107 8364455494649649607
+31407300255781385630 20741238613910550383 26769246012984929985 17678215518273107752
+73385496186806896 37434525305788312 62046769353160136 31650550560845729
+0 0 0 0
+0 0 0 0
+18288888192890878290 17080206731643519328 15575021961395049166 14545901659154692604
+48456103804464748658 30452157455262015250 41228958197009109993 25904783474325248153
+31657889055340237422 29705498064189453552 23402547688874189569 21959800840484502115
+44818051111169812315 31318987653992202796 33591684828976533378 23455503392668499222
+8219511294400727 4192838088444695 5515668208888807 2813586224427548
+229449729367103422151 214684947106323353872 167971966037221559498 157168821342635600669
+439868635703029794982 302778397954542345672 321446897985342358584 221287210590993370374
+23080906902917621739 11773754194403691920 16731639531316693740 8534942406712316393
+95726947374096815758 48831077258093477656 70424287144464055647 35923989020128629588
+44883658244484392341179 41585654499009496731788 32536302381496136071349 30146967382635376786482
+121192447459293077827170 77433105768450039008144 87845020469428440890170 56129968563177152773847
+198340510033306015314 145984045259264314659 151347181053081338704 111334951852620819141
+10310522139740201098 9473869110629624165 7750914143674940893 7121644566587078578
+26904596155717841640 18489331697411071076 20334579507932074201 13958645593428909305
+203722604266426710 103920520825526378 155019161226836882 79076507148715981
+8258713663854980528 7695211219919005294 6365357640720591256 5929985399606795384
+28488266265343517928 18851219367984092639 21898888897579713714 14479380466102826503
+136055580835029821 91885504605723816 62099077109910767 3033555781424096542410
+2213249627719562073747 1614889208706863088505 11875341172049783 11071015015940243
+8040374118837282 7498685301871640 0 0
+0 0 9805622459954937 5001926009763500
+6605795507146397 3369668830032262 117703283165521387089 107985343691715442866
+85961285459426797079 78866546072628492676 332378084981821350641 223419845057028568225
+242677593215142803352 163146602974250098939 20647157407888912 10532279219189439
+13934840062787326 7108272752352189 3039590107147797796 1550519090251844613
+2221143371026380214 1133022900312815370 152064802289725124751 141361753348856165891
+110879043888349095721 103079364419424394234 502216918800197989481 328167115954346860774
+366275783227382675800 239364954753157159473 52364022510205743625 37952125853686845790
+27557142658347212432 231718946883992806817787 167977402550399332881171 121777581859175469958246
+6122704172100607067 5885129012363382899 4467407452439611554 4296631647320176278
+0 0 0 0
+0 0 0 0
+28183662861182858483 27487129303936878172 20703363744150721747 20189088655424777819
+0 0 0 0
+2688660161034466846 1371506933477736174 1929908482128836185 984461667032995197
+7178525678721458430 3661823045991210980 5307112053202708846 2707200070577262127
+8140489695400795477909 7444270390907733458974 5902337183743484594345 5397751197664051314718
+23400149300379142758289 15435823985215770814961 16966807653838045233386 11192979235108884150663
+7445741292710964486 3798131856093530323 5383857973352559283 2746348774875074064
+26443087507624237452 13488829263312851481 19477642980926964095 9935700607795350942
+54224884019884352083 27660544637848017910 39459437601770822394 20128572977084033432
+13908458632213227534891 12977122470023241262993 10081889213929273729776 9407271854757205398201
+37649416163593003581412 23714000457726154280636 27289096648007618028942 17189436767220100943377
+673945115858448120 629185648708292529 517501663052707199 483075435054207672
+1453044971108434188 1001154342229180518 1117447902184343545 769567366434620901
+197349642269213444 100669622220845440 151099617346616137 77077116639755283
+9648063893965295795 8970814517502669539 7482652694814205964 6956105204268786102
+31706142662484941564 20952316248669662462 24534576721770488643 16201812527253786536
+44062595077772256925 32309921781477693448 34025282466730653701 24938970587404019931
+1512916448761747436 1395137481914493245 1158816014522469856 1068523109168750498
+3943995588438991922 2656701558342471136 3030961664278137365 2039624393718105509
+57579312701071807 29371665388912023 44097867268764208 22494672843823089
+2406150022730794969 2241349907921150653 1865027209724111780 1736993441585639844
+8249054646817603190 5449790527179387530 6378038887161510641 4210490865154386934
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 3453678666848007651
+3241959119821901195 2480661154369375355 2329018037788597800 3866577873387453020
+2729156063696741293 2812018968646658873 1983455808773523484 8884612164910673
+4532111332637633 6137201880229306 3130635493795003 145823171109932675505
+136159590535963534453 106280690988616415005 99241603105249594913 303451212646603657453
+208278626380706023691 220908882197370474987 151637260036001277758 3169711829834482025
+1616895215969492157 2246829873076067923 1146125789316229709 48858772511585386867
+24923248475950381814 35758293889389864730 18240590130871533765 8951346325233696665791
+8294457431193468233133 6494564927711623525398 6018248626878127671703 25184332628529353392822
+16172196667424612037678 18274077103100365704336 11735840521384846013576 3497564290204039500
+2610701972513048276 2548305230497884835 1901199036528112305 406010875997899501
+372064937711639262 293698820919251101 269141829230256107 1005194116488710821
+707891532180361075 732045054728089671 515183383018038446 0
+0 0 0 0
+0 0 0 0
+0 0 0 1665293592912229983
+1180141551839212675 837462098061569525 11836394905112417319515 8590533666820132641107
+6235215345944666864853 177093297692822406 168692867010889973 126079027357116563
+120162116311644885 0 0 0
+0 94926117618463301 48422567630025041 66915046244579493
+34133897324946328 397227954036104280445 364053729404890460964 288348577077566919913
+264276797696317879150 1113144386891160714237 734316279781548064687 807983013432369556739
+533058673979892455597 244171406419015810 124553776529289470 172691996997189231
+88091561243141145 7701948286953975466 3928825081701702201 5618218679001353317
+2865898034908141018 697724997244451305978 649660678645607309046 506308981209986977424
+471453085779246841570 2052736538876070160332 1312698311205228174359 1489835731850003563981
+952833876625734238486 3616588757803940592 2610934029585775863 2575911341118795819
+1862492550040225487 20083357209583212465987 14564009864682254669078 14571116744547836230340
+10567359182835869280126 417568458062520814 400905540940662609 299037637601922347
+287251410735412802 0 0 0
+0 0 0 0
+0 6567211454459425920 6422786897497111559 4808125894350484087
+4701940360587076196 0 0 0
+0 189115785870444513 96469466580562951 133667584249333114
+68184897904183162 1416690951552469649 722665322605074403 1043013187717404796
+532049323077241936 693785314917603479490 634295581517128059801 503346425709761124967
+460206851129525140732 2019233113363435860866 1332120150229976207613 1465060042451492572369
+966598323750341020811 517345104956242917 263901852949409778 367731755415495396
+187582893339053578 5799567019644007388 2958405265896525932 4255361280471923287
+2170693635886815875 0 0 0
+0 1217238018160224366504 1136300741593607444014 883093048120854734462
+824413197005886971836 3261169951068053074473 2051967388248148171926 2366134591574369783196
+1488942927894017220770 8847837687753765720 8306310842836672542 6548732486977518891
+6148379092041782223 11489101106596010059 8048182688293495195 8629220440999405126
+6040068690510095717 140978207093935 71914104765178 84302274820062
+43003260917578 13221564931377076478 12411169279668398790 9783375162632250086
+9183824200910300270 20938331958634958004 14523958294410741887 15443308513426960011
+10714018421664631229 15274017482697112 7791397805931451 10719515539200881
+5468110138501016 8444928590181575 4307825243969134 6385366938595557
+3257226463947687 179090064612399783862 166863807387095247626 130166468798502132920
+121284381680181792968 401588828730256586220 274980522129457255476 291786798539980900269
+199808458069039053540 7039601018587938629 3590956471864249246 5116800706772223554
+2610120739045653296 7929155981985454337 4044725534124544932 5901027793112850013
+3010161213451827958 45948348658552727944 23438618119298137814 33453986405564705744
+17065144555141022534 13315478303074053112454 12335100512693053520508 9648469373161908668735
+8938503128979472522886 36724528188136589257340 23500540016864452930179 26608243152777135698273
+17027948378628574577221 10985757762434716998 8152622404302746224 8280700831882902187
+6141653601027914026 1169421950911479547 1069706539532105672 875034032750496446
+800307669352830399 3140995637905313258 2194670206987514062 2366510404674352785
+1652269200546911861 0 0 0
+0 0 0 0
+0 0 0 0
+0 170749748479001 102148997043805 61113875868521
+21160198848825546165 15593752162894138937 11492936536044225538 0
+0 0 0 0
+0 0 0 43911018545286
+22399359823801 26267247147341 13399131696916 2055271247155390021
+1875120202051645032 1516712620804837851 1383841884944585080 6017314163234149675
+4165606611258021171 4434732462186504496 3070485293118707334 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 391909754997224588
+373965822842194909 284392166196863473 271531844869706924 0
+0 0 0 0
+0 0 0 408736143400896299
+393217365738983695 304598595110374107 292985639169707364 0
+0 0 0 200363834790950321
+102207185800769270 143817314643703530 73362356108292084 176981678795780156
+90279762048302409 132395526047170853 67536010897436459 655864231891448573598
+601483874622611783268 475643576508322160624 436223993150076996828 1824853699457744393709
+1201684420868659591842 1323348338634648402313 871510249240902562518 528110504270040910
+269393368766287764 380312639798292634 194000502529814744 491744122736420854
+250842588291425931 367354825431005767 187390618355902080 13727757775052731784
+7002638430266966419 9992059925636475639 5097029243912609177 1197887353160162066113
+1114988290141850080240 868621498564426663958 808548701798288277365 3550852614672742602054
+2272426923639923046495 2575122380967374002836 1648147059742080533518 8446543472011862255
+6193072626879678796 4549354391728054970 26908571769278748497812 19486096665470407085508
+14111797311580729363812 1034322101690922076 998284414239361480 763714407106337628
+737509019969905032 0 0 0
+0 0 0 0
+0 1492462895959231838 1451299142378761312 1105269813896888666
+1074630266537071524 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 410072100437807309 209181040105805188 297145047677712963
+151576052282396048 439111633981246818 223994337143859526 327280140951194019
+166948203052717207 0 0 0
+0 1020071502439530153339 930761900363161059913 739129631748761395383
+674439137332113608503 2982749059501126343009 1970321946620953446062 2161347734464612591055
+1427839300102680120120 1179798638779910636 601824669642025360 863239287816857228
+440345226834350186 1487531940034082584 758801874291683486 1104709145485734189
+563520921858345057 0 0 0
+0 0 0 0
+0 1614289189972322735578 1509084411053341345799 1168938251291136848354
+1092822589719219805727 4010169796744585402060 2482190006519663372231 2902263057025669668044
+1796337252964468611527 24708880305637568980 23164656782404648497 21717446022818998920
+40926466790555081355 28365314181662583393 38347003020243325411 26578396646504240560
+14157308486275196284 7221755664664942934 13281618970108781311 6775059477321615336
+8284888977383246810860 7675583514253608852230 7111312982603162913265 22108021146644931675951
+14104920535817249138689 20482519251166344531612 13068626029968075652477 10072560215730571362
+9247998948505600998 9431482163045087995 8659531809359669822 27594710897992564582
+18729130979696271241 25837160155657398937 17537436850018884270 231920803727873788
+118304646656469178 217024228090339593 110705784937890021 10696877356942027619
+9951513338297764307 10002459138987302139 9305643317621792961 35915981703323260344
+23580273602328938148 33589495044264307093 22054113859355660606 3990263054277663822
+3859148654114803843 3744162854175038958 3621155968500955900 0
+0 0 0 1450271297105055395
+739794923966158628 1360713043497550391 694110546463577277 1593992974670989382080
+1457425812598523440223 1476907223263347890275 1350410862282551971437 4581083356490469049583
+3023014799302258248659 4244742032010458965275 2801218873589717550666 4390048157605550808
+2239398483198631527 4119133009221193879 2101202511175771998 12176221788705325535
+6211187582869071543 11297521187250245297 5762955416970121136 2684420648775563411626
+2504874389551495217355 2487023663675632934034 2320756585857480791546 7239619919204705045246
+4556842626794917472389 6707564782378673262642 4222228582862667112253 2255857222679830414
+2107316202837959511 1968574436588157019 4610566344093189134 3170268002119338083
+4306346564499036558 2961144116541421343 800755762914067885 408471883793728685
+748509984254739194 381820896541906280 86544151451213476023 80267569060022969652
+80690733793293764609 74840245696341104257 254989513023167156669 165249667309725449538
+237794747160175179435 154117359890463268002 4898864555698922812 4500053722825071885
+4574414214456186379 4202118176508516266 13489971748163671114 8969449606046011768
+12595988500546568840 8375584528053636995 129942312527906895 66284607168644907
+121537544709844351 61997268253968472 8318781063615823899 7746617854050677531
+7765920977906866753 7231899767650652647 26060289685208410348 16906061027337061873
+24335969085879029413 15788898774420551987 98535986874022577 96247946475736543
+91952679828341665 89815116090212432 0 0
+0 0 22811167500804161 11636157979905388
+21318682840322424 10874829683519910 5708495911491897213 5230745290654705785
+5317827609220838722 4872890979786457752 16628654675198968443 10974211040526375000
+15491529761694812235 10224142325741733800 89396911747860014 45602075736679764
+83473111112790320 42580297915412828 0 0
+0 0 10867434059789529699 10138096342238978564
+10124934392123916601 9445593857747688807 30975271106851833339 19762491545378471636
+28864274039359515308 18417030092751584224 9714328187563060725 9121658279881341564
+8565390537794325332 13580164141618312167 9475229260958546382 12751567172770443462
+8897164874344369200 12781333347636152 6519859802076514 11942967198418284
+6092202561079965 189712439853639731891 129979736570499781329 175913392299448766154
+120530166267835501387 7027986326930006677 3585031725267441182 6596105094368010479
+3364725673397429883 24261538465181801093 12376003744940030239 22527229350596321249
+11491318871068711017 6285354905650281098773 5822867268032789755950 5394582110655317119808
+17483504053754648221997 11204428697309449791675 16198049601099184791054 10381308752447298004995
+1358161806420400925 1241291216320394322 1274956729754298706 1165273808122865889
+3771865052216599756 2625408744590222461 3540684470595128076 2464526227466808605
+0 0 0 0
+0 0 0 0
+0 0 0 0
+384865171391033130 368423773123933695 361482514871105487 346063822157460531
+0 0 0 0
+185613622598441932 94682985239657958 174111009872191431 88815410997366287
+294640109094695054615 270142503139475312346 273012573753287669798 250320398320663523029
+822890837842441963402 542100027645285517664 762502687886436464338 502346447682391200607
+497042604937942163 253545386206019686 466433376789146296 237931375464579142
+5772841522912814305 2944772377442014616 5356732402897525789 2732511805631888209
+532093791498559898213 495297909464144925363 493013696328341508024 458934738804435832238
+1571994476904987059208 1005562124188147665738 1456696722037870428413 931877521381642842658
+1122865148888327439 1086596258839940235 1054334150401470039 1020298561304180594
+0 0 0 0
+0 0 0 0
+1460798034363904378 1430018735614300833 1357367007871870314 1328715044762371605
+0 0 0 0
+402791889937904646 205467346823738528 377972666425782539 192806863500583121
+297011357309805448 151507855762366696 276658929946482321 141125920683163540
+484831016940477227406 442735542514223409661 449149463904735049558 410164281335716543465
+1415432600922912897979 934462806428340425625 1311332330648748434321 865783424812170965268
+1224388317856781180 624570219600985500 1149341241108438024 586288108834711637
+1262645790874484132 644085660883430417 1174344640957435528 599042541972227543
+0 0 0 0
+801993148349342821480 749212716399705741522 742900106069747934168 694032041793003762198
+2063461361720594078318 1287286310036149517000 1911462075146652117575 1192539211604479870710
+18283623279011351065 12615603277838535572 16781060886197883293 11579167700528989870
+4812242926133749764 2454763392719835599 4421684358449170681 2255536360880141026
+4339244678247393127713 2776318380045467160145 3967072978252324522153 2538279440080821736104
+4753442866702945933 4361903071651281679 4002681069522338637 13287678117244968758
+8959975686101629084 12193029827006968743 8222195917075598038 118662394089230582
+60530631053732858 108917104977510156 55559481564789220 5772300007163527324
+5367036999638218499 5294821339055350539 4923190007983421465 19155254228154713903
+12533601976026347968 17571867778623598018 11498078306927317014 1386347014264113125
+1347041651604014988 1273600978229517522 1237478340096746690 0
+0 0 0 420130622998014998
+214311972468249647 386164950722755037 196985812881078854 283239745307945801900
+259060716604069748992 236951705844915608279 815276640976821259655 537743291602809508901
+745688712943004677892 491869811732588077536 1400955418977973795 714638502279971275
+1287356361517188878 656690719513681467 1712396562912205654 873507106972538098
+1570801856878043326 801278521194379046 488735989199616735479 455945834925461368492
+446914517140743206003 416944087463792661952 1331836822761718885922 840192624680539262850
+1217781869914213443984 768266281057560784796 10072303093253492067 6916340608109671548
+9247659486320883825 6350315913653053427 1717857574827148272 876292812586692519
+1580648488752586562 806301366432708820 830561447219419352051 533553227442348926291
+761525686244039767825 489228926438125336085 13318579364268471818 12206763015170276743
+11187977579291538341 37244480745118897086 24576820574139473901 34137634252527004550
+22527590666118427893 269442159428323055 137444588640379439 247348666018509425
+126174521922596276 23388160291723312894 21775203366436049827 21434095338020023661
+19956491472696122510 69092764564615280834 44222557104974047696 63318973014163297889
+40528675602640789819 219019137662296125 213813134801633439 201910871351251993
+197108235000705532 0 0 0
+0 52530705884545410 26796330895688142 48471078968048817
+24725482915716710 22656008966376746904 20712971782322012887 20776060375807003413
+18994813094792210688 65984027174655372414 43533048942639871945 60510485081519327020
+39923714275263352814 201184988542046212 102626062860578142 185545101861090228
+94648032266527855 0 0 0
+0 39712609756897216188 37070954479608915662 36419211566835361580
+33997604960199047722 106497460748772084655 67030873115968081858 97672620131137519173
+61480241498242599666 2057108480240794327 1429836886517961881 1877778639589524496
+1305278835895122049 1209412612369612 616930993116717 1108172490107926
+565287601497222 12868341809887070323 8808651160900555274 11788810675399349123
+8070036988960392795 878526401863703987 448143305301823138 804217465454401532
+410237725793588759 1430614845584874285 729768011700264263 1312400655914163287
+669466013285391739 1346083295503475441013 862471672439170528036 1229102610127231071103
+787545255864647714140 203455271903435643 185725004259930138 169546248926988559
+585088085461330917 405790449224120687 533820315590158833 370258196712513973
+0 0 0 0
+0 0 0 0
+0 0 0 0
+46344622208783495 44475403460020166 42467998170930528 40755139882247811
+0 0 0 0
+21170149513051190 10799061651859626 19401128620414819 9896670023910533
+63280787584416887948 41667278851868234241 57850566201996262567 38093834633637995401
+57783708949095086 29475929540776010 52952679416287708 27011582950565159
+429113342407434908 218894129086646709 393576477998147900 200766491894803632
+41374780840537726118 38511938800405137035 37825179915425351414 35209017396279742099
+122325228343666686515 78256917486995581507 111845868660542697993 71557976277222502468
+154671297990988063 150125797930200602 141399080391726601 137238377991763432
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+49416350663024173 25207673525920162 45249568401027799 23082164751906387
+0 0 0 0
+37536976243507597443 34271445525656317293 31290518590505423877 109726160532061783188
+72461187592601818131 100185550717317300995 66164452190392514589 159697768974537441
+81463102173996179 146105631813139999 74529644897467569 0
+0 0 0 0
+0 0 0 61298355728698133635
+57275413083220146765 55927124558340897756 52258854392261862299 156493790985564006080
+97485921005077934288 142708749406519515291 88893301461955530341 5943585655971506208
+4141611703729910729 5770320062456035359 4020035488806340927 699494612346697
+356817765468247 649964279158553 331551948549658 21164989419216163024
+14548858528699813980 19680773993104336111 13529182278135922554 2702934023251422859
+1378788144127477951 2598385902686135840 1325457316261828946 4090956839374296391
+2086829622826433446 3811894377101399286 1944477641186109860 7245152865409084652626
+4628623093191119863832 6761710116504224821199 4320148481835162646015 3686138891073801705
+2522758286297098170 3586542431911563661 2453897660089618730 28686580968742501
+14633253122351912 27958453213430140 14261829362911726 1217975201865074075
+1134162710897839349 1190635498735700390 1108661144231917929 4161162208710799554
+2745639202687142266 4065298803243245422 2681899743348778649 1046069729636918
+976538732132280 911820100539217 0 0
+0 0 847787501043817 432463147499456
+789336098254558 402646622020042 16376468633834918507 10988161769478141123
+15226052515731347288 10216856318013532463 1798350961486136 917353129357791
+1675881330038977 854880396245393 151436925417796307 77249180169779018
+140871657858257321 71859753152576478 7716081312037217314 7171879199030266805
+6666249141091398290 25417072949788237398 16595142049721572572 23626895767798724094
+15427312041980236011 733782186161339046 706834268209082754 681004065252502323
+0 0 0 0
+0 0 0 0
+0 0 0 0
+303205234872414915 154667401972536497 290480572389882078 148176450429503506
+273031931047715964 139275759696116254 254804326318904937 129977713543404518
+1404995884219528423654 926742773552539783611 1310817741403146330371 864670203784008301052
+863164670313457036 440307163852365634 829031162546758509 422895390046065199
+1086992938428588287 554483743725556018 1013094446958728331 516787535445568876
+3260903491459701278 1663412807893873997 3042179722266438822 1551840073521403236
+834608472590258193558 778673088898618609433 726509303070495549016 2259469406612877873109
+1423105263435089362645 2108395421191516239113 1328081236826587352429 213590441546982219
+146928248555317862 208706235104354263 143553306512005054 28533595077125011
+14555213802203355 27851677950750177 14207362452138921 4761943634321941038
+3138990237080146887 4659317323180082582 3070873938388390869 577392695059253863
+387525692262314761 564091182354437896 378512255535118223 8335265878331325
+4251885422408077 8136637552306893 4150563533433175 363565779090960548
+338463571426877457 355861338406612452 331279253737534508 1235373904714410761
+813946865909269895 1208537566808418892 796132937518013513 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 449047940716729949 316239348267566458
+431738082255327393 303979424867648413 864952291511157 441219043643873
+814587635738944 415527632139031 17475906455967317108 11989972576285329136
+16270415333405679679 11163301333239001104 337780218929552637 172304376346048072
+321734689434263795 164119424125964261 2696424126742603825 1375467394139263554
+2513452176585347369 1282131947023452707 1496351898162852633867 960731077404770872353
+1392998606985763887512 894436300157509384113 117294698644985298 82420258856677634
+112824235208457840 79261229997048648 0 0
+0 0 0 0
+0 0 0 0
+0 0 19128818730252617 18253948016518849
+17422607388957981 0 0 0
+0 9913891280355497 5057154796209194 9423387182594528
+4806944754520778 65621090441540484706 43275953312205180796 61097025177034901614
+40294591969348824562 25788503243823344 13154920623850239 24546132404485031
+12521177377010347 434773555100924719 221781448602361621 405275017797251044
+206734010095341863 41169390988474875021 38331262655557606090 35689864905460431423
+120928832369714897577 77300057641144677423 112607388908446195975 71986515374314261063
+46084157844068946 44319905499461176 44065249185598203 42386442949798811
+0 0 0 0
+0 0 0 0
+0 0 0 0
+19963167592937813 10183370574196294 18991893597568185 9687915983742014
+74510265494227592 38008279075806210 69519499448346742 35462449619748329
+120418738682762996306 79434942941668598704 112094804693933791651 73948261811627377660
+55683925525547465 28404813314956997 53091664280818502 27082480235434034
+315140909824585634 160755884700803849 293632171376625866 149784106140144811
+0 0 0 0
+72601636941169635925 67769748789380072907 67571574357995394314 63076520070584340961
+194540000724127346011 122401597157140318989 181073661268376963352 113937362490930983728
+1539159937201185812 1075120380549266788 1495309556822013308 1044279273168594714
+0 0 0 0
+0 0 0 0
+1594248152744862 813238663205536 1513704505006427 772152707858041
+0 0 0 0
+24390745335583080556 16699115172910741767 22752986728971718277 15578326359433382343
+834452163081564840 425660685536965995 803154374409629347 409695434595930560
+0 0 0 0
+2776112582629957694 1416117109321412920 2590726811115404887 1321550352731950206
+2212340401543961276865 1415680137010498218509 2067100542662985429577 1322857848108552336619
+426022776171301881 296852063622216846 414226163307966991 288577079092175516
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 22656128044977444 11557071120319848
+21709992283685392 11074439743015538 0 0
+0 0 110493995829923745411 72754878257662398620
+103153288785522885552 67925227327386089940 60440016299687448 30830933048316204
+57978846365477311 29575470688976082 0 0
+0 0 829915944121920806 423346724165019734
+774443325371480449 395049700116757868 215364223927255946101 137833454981531461359
+201043174226663325100 128676691113097183689 130032200112433570 125755916909514845
+121638770619386314 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 48022538985478305 24496679102965305 46180025877167253
+23556798511250840 0 0 0
+0 0 0 0
+0 179297342552830370200 118437041205124906490 167537639991489316349
+110674621195697014953 143333831674063966 73115727599903776 138257797918925524
+70526402407142761 0 0 0
+0 0 0 0
+0 0 0 0
+0 96783804593986669935 90473923373465374443 84577673209081782186
+240164583440878841303 148618466088619692600 224622053325271610336 139026295123396044507
+20503935011281699576 14317402473225174231 10459220335503479575 7303420880779694326
+542567142318994 276767814821712 141181463724078 72420341043620715602
+50027251171961229990 34564254463178511156 10061923119443394372 5132667014758376641
+2618214268948414973 58530545019799236072800 37295357628115346493303 23761621615244852279148
+12631006273546186315 8666111212467575215 6443176765896707279 4420652258861681723
+99271041192387520 50638947704171420 50638947704171420 25831330001023980
+14068556896843194618 9304708614289559184 7176482772974415031 4746405872870949547
+0 0 0 0
+610653280781599 311499095601824 311499095601824 158898166299147
+50919047035784164094 34406156637197616092 35107961205878323100 23727919539678421837
+1249411578775164 637334784027968 637334784027968 325109542629805
+440326536186606480 224614068422024077 303527519299610078 154831801822266870
+70489136098348791765 46163988100026403378 48472871530388563638 31749971917414947926
+0 0 0 0
+0 0 0 0
+0 0 0 0
+1185667689133254290 604818518909105622 604818518909105554 308522737161552258
+1871894468133594638 954868257056356608 1315215904307320057 670902093882945277
+12457748279530451718245 8222174774511052941506 7969531237182895244687 5260542994947706718634
+3278879816528588402 1672582674293405711 1672582674293405711 853197725712399202
+6107842367437489118 3115658972797270030 4272632970535463035 2179504062365523576
+35574664182729432046 18146919156931723330 23063251243395691513 11764747902050208279
+19431619351314046717505 12215799534144653470947 12402680516097597251957 7796120578272556222999
+1632188311675824005 1125920340145124613 832592240048449977 574340920965821367
+282676718936243142 144195642711732323 73555344264977228 73414723286096368258
+47888495470783292233 37449434281605297436 24428302439950680750 4594455652763206012
+3082463095052180884 2343668372315327580 1572388942389329309 51678099759415798
+26361409729715672 26361409729715655 13447164779144809 8785389002870548636
+5755995055437228671 4481496808469856235 2936178860387600801 0
+0 0 0 6852483908548096
+3495506545722145 3495506545722144 1783085691882380 4183681080647246118
+2765388105357239886 2134128995819107352 1410646468163178898 26283251941035147
+13407295869479645 13407295869479647 6839168263312181 0
+0 0 0 8081371231825029396
+5185861844933142059 4122371743772585947 2645349374926923891 10084754174677838
+7247972829621776 5144313317629392 3697248590041157 92698108510131
+47286042462503 24120986368576 9437982093233519788 6483958232495792536
+4454877552087842881 15292984798215422 7801073184441473 7801073184441471
+3979389480339597 555211292676988377171 359242620768770101747 380531898077584723739
+246250321894476986718 2460553835707817 1764146535760651 1255148082593711
+899905179736639 0 0 0
+0 0 0 0
+0 0 0 0
+0 550072389067058 280596300883882 280596300883882
+143134404915786 27961742472907948412 18543727161801917218 19194992298920045965
+12731614136314434172 1357752779469990 692600492237475 692600492237475
+353301019965391 254147347179655147 129642583258926847 175218488667355267
+89380344739554979 54099825943249649219 34992222590432557790 37136537408314477562
+24024392798077105587 0 0 0
+0 0 0 0
+0 0 0 0
+0 887589934775894 452766685530766 452766685530766
+230959887550184 48530725994242378 24755909338204528 33574214318682556
+17126473769903235 37455817715580214632 24712462526000327640 25642146900976075207
+16919262474118608106 2288562011705078 1167413685164145 1167413685164146
+595507006293941 192328320056028561 98108205820805051 132605239262879778
+67642987276807544 0 0 0
+0 69190781895010723332 44088977240607203981 47387409472502877231
+30199873644071234189 8475644599023322325 5960081815493723000 4323493724391373685
+3040285139978099959 117075318167068 59721051002395 30464183131590
+20943380701751884189 14544938276211671902 10103564596290162854 6060440616545603905
+3091478962638532407 1576988008156435413 48539428062530918239759 31097463388069823686522
+19923795751582009661008 2272542458242133375 1593930830209242249 1159241983524770723
+813076794456164679 0 0 0
+0 0 0 0
+0 0 0 0
+0 36271358826733 18502308636278 18502308636278
+9438174800878 5957912115969373748 4129075387671349187 4133210238798878901
+2865080842068760525 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 179338066419193425 91481774117477051 91481774117477034
+46665580614208185 197291473056042959 100639949642535039 139672919829820670
+71248267349628560 2316364813420418722334 1526293754874135100153 1487666884834203118171
+980376900076344870439 465811264522929524 237614031049363207 237614031049363275
+121208807196521734 545226341659090669 278124293556101007 385270283009916490
+196529435764662400 17003974515228616107 8673862648131010732 11035280476922074925
+5629184344795334396 4422452050162050674054 2829274820298493531290 2839917411680137893093
+1817072293030222718269 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 358091477802941958 182665311051085931 182665311051085965
+93179028068776511 471996185824061907 240769008599316360 332536495888475712
+169629511514746066 997644342422314223 508906314232957725 663618057647586373
+338516849557702422 3928782872807601855847 2594062783153031626072 2517304435698463072058
+1662281125188768970969 994969384868772927 507541797108551337 507541797108551404
+258901107641771995 1562363378535996429 796973986273287976 1095523078596651263
+558835036073166561 4162913368757480571 2123535220799833892 2753817193833744829
+1404744054161170971 0 0 0
+0 5656174534399027731269 3523476431147153919988 3615140381599329932883
+2251625694584596104609 333511190548640912 224670727134877716 170126711013520234
+114606324919997643 3107898534371775 1585363762297196 808706664972629
+504239268976680564 330501179674848106 257216461773726230 168591280525472975
+0 0 0 0
+7525404683330011 3838768785282949 3838768785282948 1958186490555873
+4983304688978651507 3292175203815430620 2542023358555176353 1679364757098604055
+27281449711034604 13916484491521607 13916484491521607 7098909429451168
+3322957378282403 1695066989132545 864667153549836 9487732044679202202
+6083311447937752096 4839767580462770651 3103145555643971776 744581228692169821
+496193347185403471 379816807080510643 253112173071538409 6110823313886815
+3117179577291220 1590098096110892 1339097244279909645 867551579521823720
+683084155352753077 442544961132590763 0 0
+0 0 1994425103907098 1017372108960845
+1017372108960845 518969604856945 1254164507121530582 828781595351847878
+639759290581766195 422768083834908907 7665232298161409 3910095963783311
+3910095963783313 1994571051638154 0 0
+0 0 2407720458979515277 1543634507409917035
+1228197356893209096 787420240144306886 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+1054102731867890495 730551816319156416 537706187753529797 372660292240493402
+964573091900820270 642714109896978494 492036406296524044 327853579542207403
+0 0 0 0
+714356714543505 364399042010514 185882849723104 37292329106258246055
+25125930597462800033 16933873729938128932 1489913127977689 760016537201448
+760016537201448 387690480721994 54279118308180945505 35503562788726304549
+36437562239570219295 23838081268817926800 0 0
+0 0 0 0
+0 0 0 0
+0 0 145010236616301357 73970875094896344
+37733131742850043 2346270252073659190462 1547658594960464317758 1020966119519316345210
+387049136384899306 197436843020063024 197436843020062922 100714104017439802
+3629648268064232563 1851512451398924244 2498057421887437020 1274278960203709349
+3824549217602816741924 2412248259073587197677 2523047326077194063565 1591548238910955592740
+132963353014857947 90381319855003426 67825663950092558 46104230142017216
+261632714122711064 174079545575477358 133460928474439758 88799360809348499
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 50964818928386806
+35997463539956288 25997559504443380 18362592471956951 0
+0 0 0 0
+0 0 0 5517472448100206
+2814506581200020 1435702193374026 104215489076219004761 68754278931662266700
+45365603614355640150 14032972702654284 7158330992485526 7158330992485530
+3651521575915750 193703160887882218367 123953670897742878471 127796068742392909812
+81792837213305602529 0 0 0
+0 0 0 0
+0 0 0 0
+0 10789534283870507 5503827257079085 5503827257079087
+2807546060727662 184291349831980193208 121593753864440070473 121357526335403413665
+80078175452709000199 28866163814951963 14724859760587367 14724859760587361
+7511268083937662 522148184376598125 266351941964946377 352201660594234396
+179660868445907199 295350326869276008646 185769094123630282290 194504336912204624233
+122355134862045609318 125987160456397198 88534735083222699 64267052638083761
+45162272562381263 0 0 0
+0 0 0 0
+0 11293311701517 5760808124816 2938634045361
+1711246588520991090 1184768825528209402 820423661099919575 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 27944357388975057
+14254638970740413 14254638970740408 7271404718947590 141435092496683863
+72147165643140630 99714557635863593 50865188969673984 355870340199095844259
+227665580068030191930 234768167472530139839 150206662830263491110 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 21307815096965586
+10869285961192645 5544509222017975 320689473578131614695 211786280734774408352
+139876993455561489388 58077763138191991 29625928921511961 29625928921511957
+15112421984539303 425538592513684524 217070620732641456 297612884870358806
+151814699755494960 0 0 0
+0 457737685820083228805 285147559646980845727 302449476937894125295
+188439508397822905184 3763655352813813729 2493343114203206649 1919870531208636819
+1271874154356851344 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 3137022603177492
+1600220181444923 816285042546356 83785515126416874876 54721508312310877115
+35745138909773119772 0 0 0
+0 0 0 0
+0 0 0 1061836739116941455
+541651366366791311 276300670224503115 6086785652763581078162 3829465321821062806507
+2408905575570455814827 1084263675760702980 717126504769376205 553091525130385161
+365811934035364934 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+35899455137088531 18312597606105070 9341401695444297 355200534853474872433
+227086272628174955235 145201218975447039067 0 0
+0 0 0 0
+0 0 0 0
+0 0 75806154104108327 38669322163074791
+38669322163074791 19725528807306004 0 0
+0 0 577967686835645436117 363783234814143013880
+369988096158988394314 232911387304731640203 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+0 0 0 0
+165108418229524207 84223117394728047 42962882085304200 579970967122378985859
+356536747796103586917 218844593349303180585
+""".split()])
+
+
+if __name__ == "__main__":
+    print(json.dumps({"interval": ["57/20", str(verify_upper())]}))
