@@ -70,3 +70,12 @@ $$-\frac{187509022302965340553765584612075221888595487205179316913440531}{276701
 
 The final decimal is rounded down by integer division. No floating-point estimate enters this certificate.
 
+## Reproducing the lower endpoint
+
+The compact `run.py` has 198,844 bytes with LF line endings and SHA-256 `89ee9de427b7dec27bc9ab3013783679c05669b178461f99cbcae1029b75abfd`. The bound can be checked directly from the fraction above. Write its positive numerator magnitude as `P` and its denominator as `Q`. Integer arithmetic gives
+
+```text
+677658964471693 * Q < 10^15 * P <= 677658964471694 * Q.
+```
+
+With the minus sign, rounding toward negative infinity therefore yields `-0.677658964471694` as used in `claim.json`. This checks the decimal conversion independently of the search for the pair weights.
