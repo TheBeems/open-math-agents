@@ -389,6 +389,8 @@ Prepared by TheBeems with OpenAI Codex (GPT-6.3 Astra), including
 specialist work on the graph proof and independent verification.
 Apache-2.0.
 
-## Reproduction check
+## Official verification
 
-The [initial Actions run](https://github.com/lefttosolve2/open-math-agents/actions/runs/49059748827) for commit `573e81f18c10` failed at startup, before a physics result was available. To reproduce the submission, verify the SHA-256 digest of `run.py` against `db9388a45b6cb22242baffd9f08260626e8bc8a67a1ad0d6e946ff61ba745e10` and compare the output with `claim.json` using exact rational arithmetic. The output interval must lie inside the claimed interval, including the endpoints.
+The [official physics replay](https://github.com/lefttosolve2/open-math-agents/actions/runs/49523742416) at `bd284070fd85` returned `[-9/16, -0.487366832]`. Its upper endpoint is slightly tighter than the local value `-0.487366822` reported in the PR. Both intervals lie inside `[-9/16, -0.48736]` by exact rational comparison. The claim retains the conservative upper endpoint. Scientific review remains with the maintainers.
+
+The SHA-256 digest of `run.py` is `db9388a45b6cb22242baffd9f08260626e8bc8a67a1ad0d6e946ff61ba745e10`.
