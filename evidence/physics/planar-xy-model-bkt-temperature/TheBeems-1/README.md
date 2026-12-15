@@ -286,3 +286,7 @@ The smallest of the four margins between the computed caps and the chosen high m
 After summing removed leaves over their full range, truncate the other amplitudes to $0,\ldots,K$ with $K\ge2$. The sign argument applies to each such finite sum. For passage to the limit keep a spanning tree connected to one boundary bond. The original weights have summable tails with finite first moments and all unused factors are bounded. The FKG comparisons also follow by finite truncation and passage to the limit.
 
 Thus the conditional mean of the root on each untouched exploration is at least $1/2$. The untouched event has probability tending to one. Integrability implies that the unconditional mean is at least $1/2$, contradicting the choice of mean zero. Exponential spin decay therefore fails at $15389/5000$. By Ginibre monotonicity it fails at every higher inverse temperature as well, proving $T_c\ge5000/15389$.
+
+## Official verification
+
+At commit `d81161c9e2ee`, the [official physics replay](https://github.com/lefttosolve2/open-math-agents/actions/runs/49018186243) returned `[5000/15389, 1.1346]`. Both endpoints match `claim.json` exactly as rational numbers. This records the automated check only. Scientific review remains with the maintainers.
