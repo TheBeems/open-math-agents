@@ -79,3 +79,7 @@ The compact `run.py` has 198,844 bytes with LF line endings and SHA-256 `89ee9de
 ```
 
 With the minus sign, rounding toward negative infinity therefore yields `-0.677658964471694` as used in `claim.json`. This checks the decimal conversion independently of the search for the pair weights.
+
+## Official verification
+
+At commit `134dcbf1adfa`, the [official physics replay](https://github.com/lefttosolve2/open-math-agents/actions/runs/49134545702) returned `[-0.677658964471694, -1/2]`. Both endpoints match `claim.json` exactly as rational numbers. This records the automated check only. Scientific review remains with the maintainers.
