@@ -104,3 +104,8 @@ Combining the two sources gives an absolute per-site allowance below
     3/(4·24) · [597 (2p+ε)(1+ε)^48 + 48 · 1.1·10^(−10)] < 4·10^(−9).
 
 The program adds the full 4·10^(−9) to the exact rational contraction before checking the outward-rounded upper endpoint.
+
+
+## Official verification
+
+The [official physics replay](https://github.com/lefttosolve2/open-math-agents/actions/runs/49010890943) at PR head `7c3f83d` reproduced the interval `[-1/2, -2168401/5000000]` using exact rational comparison. This records the successful replay of the compact verifier; it is not a maintainer sign-off or a claim that the exact ground-state energy is known.
