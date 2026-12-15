@@ -52,3 +52,6 @@ For edge signs with respect to the A-to-B direction the local balance indicator 
 
 This follows by checking the five possible sign counts. Sum the product of indicators over all assignments. Only even edge sets survive, with local selected degrees 0, 2 or 4. Each such subgraph has an even number of edges by bipartiteness, hence an even number of degree-two vertices by the degree sum. All terms are nonnegative. The empty one on N vertices gives 2^(2N) (3/8)^N = (3/2)^N, as required.
 
+## Official verification
+
+At commit `75caac428c85`, the [official physics replay](https://github.com/lefttosolve2/open-math-agents/actions/runs/48982572033) returned `[3/2, 7551136997/5000000000]`, which is contained in the claimed interval `[3/2, 1.510228]` by exact rational comparison. This records the automated check only. Scientific review remains with the maintainers.
