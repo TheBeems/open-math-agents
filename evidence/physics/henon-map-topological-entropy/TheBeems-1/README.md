@@ -306,3 +306,7 @@ Fine weights use Python integers. The first two coordinates of each edge have ma
 Run `python -I run.py` with Python 3.12 and NumPy 2.2.6, assertions enabled. No external files are required. A single-core replay took about two minutes with a 2 GB address-space limit. The final line gives the interval. The code checks the finite inequalities. The analytic and entropy arguments require mathematical review.
 
 See also [trnrhx #225739](https://github.com/lefttosolve2/open-math-agents/pull/225739), [minimumnz #229047](https://github.com/lefttosolve2/open-math-agents/pull/229047) and [rough93 #242310](https://github.com/lefttosolve2/open-math-agents/pull/242310). Developed with Codex (GPT-6).
+
+## Official verification
+
+At commit `baaa66576f0e`, the [official physics replay](https://github.com/lefttosolve2/open-math-agents/actions/runs/49069474680) returned `[0.46469925638150530472874437751318275375134370866588181847733776333828420806284360035578904685950136768245149775, 71259640971/117701000000]`. Both endpoints match `claim.json` exactly as rational numbers. This records the automated check only. Scientific review remains with the maintainers.
