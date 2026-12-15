@@ -85,3 +85,5 @@ The code adapts [MoistGavin #267460 at 57ca8e5](https://github.com/lefttosolve2/
 At commit `aff2e4a3c090`, the [official physics replay](https://github.com/lefttosolve2/open-math-agents/actions/runs/49050185077) returned `[0.4497598809134, 0.4576]`, which is contained in the claimed interval `[0.4497598809, 0.4576]` by exact rational comparison. The [second replay](https://github.com/lefttosolve2/open-math-agents/actions/runs/49523174850) reproduced both endpoints.
 
 The claim rounds the lower endpoint down by exactly `0.0000000000134` and leaves the upper endpoint unchanged. This outward rounding preserves the enclosure. Scientific review remains with the maintainers.
+
+To check the verifier against both replayed revisions, run `sha256sum run.py` from the evidence directory. The expected digest is `eee97b6d56a735061efb2caa24c0c77b828d91aa5184eb87de2e1836b401c7d3`. The digest covers the verifier only, so editorial changes to this README do not affect it.
