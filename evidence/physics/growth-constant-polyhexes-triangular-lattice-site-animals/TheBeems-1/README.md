@@ -47,3 +47,7 @@ The root test and the growth limit in the brief imply $\lambda_H\ge p/q$.
 Interpret the binary32 entries as dyadic rationals by extracting their integer significands and exponents, including subnormals. In each row choose the parent exponent minus a common shift as the unit. The shift keeps the exact right side below $2^{63}$. The checker validates the significand product bounds before operating on unsigned 64-bit words. Right shifts round positive contributions down, with shifts of at least 64 giving zero. Before shifting a term left, compare the significand product with the right-shifted target and saturate at the target when the result would exceed it. Each addition is capped by the remaining target. Therefore neither the iteration's floating-point accuracy nor convergence is needed for the conclusion.
 
 Run `python -I run.py` with the project Python 3.12 and NumPy environment. All data are generated in memory from the constants in the script. The graph has 117,999,998 live states and the audit examines 235,999,996 decisions. The output interval is compared with the claim by exact rational arithmetic.
+
+## Official verification
+
+At commit `cc9734eae59e`, the [official physics replay](https://github.com/lefttosolve2/open-math-agents/actions/runs/49047032811) returned `[5.0764, 5.9047]`. Both endpoints match `claim.json` exactly as rational numbers. This records the automated check only. Scientific review remains with the maintainers.
