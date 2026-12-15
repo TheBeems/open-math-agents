@@ -65,3 +65,7 @@ $$ p=a_h b_h+\lfloor (a_l b_h+a_h b_l)/2^{30}\rfloor . $$
 The dropped fraction and the low product divided by $B$ are each below one. Thus $p\le ab/B<p+2$ and we may cap the upper bound at $B$. Exponents add. The cross sum is below $2^{61}$, the high product at most $2^{60}$, and summing two entries gives at most $2^{61}$. Normalization uses exact left shifts within $B$ or one right shift with directed rounding and compensating exponent. No unsigned 64-bit arithmetic wraps. Scalar partition bounds are converted to fractions, with positive denominator verified before division.
 
 The final check uses 114 congruence pairs and 225 comparisons with 1,567 auxiliary moments. The smallest certified coefficient occurs at shell mask 131041 and has floor 921 in the integer normalization of the witness.
+
+## Official verification
+
+At commit `2986c154ad38`, the [official physics replay](https://github.com/lefttosolve2/open-math-agents/actions/runs/48988423516) returned `[0.2177323, 0.2528]`. Both endpoints match `claim.json` exactly as rational numbers. This records the automated check only. Scientific review remains with the maintainers.
