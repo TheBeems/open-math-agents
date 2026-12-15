@@ -453,3 +453,6 @@ Together with the lower bound this gives the claimed enclosure without
 assuming that there is a single transition.
 
 
+## Official verification
+
+At commit `2eddd4601d77`, the [official physics replay](https://github.com/lefttosolve2/open-math-agents/actions/runs/49023387670) returned `[2.538, 45821/10000]`. Both endpoints match `claim.json` exactly as rational numbers. This records the automated check only. Scientific review remains with the maintainers.
