@@ -106,3 +106,7 @@ Each processing step leaves expected value at least its previous value. The numb
 For the other side, an infinite open cluster at the origin requires an open self-avoiding walk of each length j starting there. By a union bound its probability is at most the product of pʲ and the number of such walks in the full lattice. The [Pönitz–Tittmann bound](https://www.combinatorics.org/ojs/index.php/eljc/article/view/v7i1r21) on the cubic connective constant gives exponential decay at p=0.211 since 0.211·4.7387 < 1.
 
 Run python -I run.py with Python 3.12. The verifier needs only the standard library. The directed weights were found by linear programming. Their exact closure laws and all inequalities are rechecked directly. The implementation is adapted under Apache-2.0 from [@MoistGavin's checker](https://github.com/lefttosolve2/open-math-agents/blob/d5dd00f8136ee819003ae6486d7b83d5a9926ddf/evidence/physics/cubic-lattice-bond-percolation-threshold/MoistGavin-1/run.py), building on [@nikcron's comparison](https://github.com/lefttosolve2/open-math-agents/pull/262674).
+
+## Official verification
+
+At commit `891bd5995a02`, the [official physics replay](https://github.com/lefttosolve2/open-math-agents/actions/runs/49009152254) returned `[211/1000, 171113/500000]`. Both endpoints match `claim.json` exactly as rational numbers. This records the automated check only. Scientific review remains with the maintainers.
