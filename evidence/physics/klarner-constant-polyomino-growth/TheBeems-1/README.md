@@ -218,3 +218,7 @@ The Apache-2.0 function `follow` is from jaykobdetar's
 The transfer has been adapted to retain joint patterns. The transport,
 all-anchor reconstruction, vacancy analysis and two-step weights are new.
 
+
+## Official verification
+
+At commit `d3f768261593`, the [official physics replay](https://github.com/lefttosolve2/open-math-agents/actions/runs/48976625937) returned `[4.002531760000000193, 4.53]`. Both endpoints match `claim.json` exactly as rational numbers. This records the automated check only. Scientific review remains with the maintainers.
