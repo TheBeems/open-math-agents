@@ -252,3 +252,7 @@ against direct graph searches on small rectangles.
 The Apache-2.0 function `follow` is from jaykobdetar's
 [checker at 772cdce6](https://github.com/jaykobdetar/open-math-agents/blob/772cdce6d5ea9b103e6438975a2cbd5b9189e311/evidence/physics/klarner-constant-polyomino-growth/jaykobdetar-1/run.py).
 The transfer, transport, reconstruction and vacancy argument adapt our [#269886 at d3f7682](https://github.com/lefttosolve2/open-math-agents/tree/d3f76826159397b424eecad9fcd5be9563180ec7/evidence/physics/klarner-constant-polyomino-growth/TheBeems-1). The fixed-partner domain, direction-dependent weights and low-score tree argument are new.
+
+## Official verification
+
+At commit `2d99c49ca0a7`, the [official physics replay](https://github.com/lefttosolve2/open-math-agents/actions/runs/49027633860) returned `[4.00253176000000027766, 4.53]`. Both endpoints match `claim.json` exactly as rational numbers. This records the automated check only. Scientific review remains with the maintainers.
