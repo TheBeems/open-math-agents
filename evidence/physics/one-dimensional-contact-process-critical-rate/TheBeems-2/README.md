@@ -161,3 +161,7 @@ This is checked below $2^{63}$. Reassembly and all large scalar
 comparisons use unbounded integers or exact rationals.
 
 Use Python 3.12 and NumPy 2.2.6. A numerical proposal is trained at 1.6221 by relative value iteration with projected sweeps, tensor compression and extrapolation. Its use is confined to proposing integers. The physical drift is checked at the rate in the claim. Failure of any exact test aborts verification.
+
+## Official verification
+
+At commit `45cfefba92b3`, the [official physics replay](https://github.com/lefttosolve2/open-math-agents/actions/runs/49005262390) returned `[16221/10000, 1.942]`. Both endpoints match `claim.json` exactly as rational numbers. This records the automated check only. Scientific review remains with the maintainers.
