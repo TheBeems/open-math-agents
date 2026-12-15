@@ -105,3 +105,7 @@ Four-bit labels cover at most 14 simultaneous ordinary labels and temporary merg
 All product tests are rational. Masses are Python integers in units $1/S$ with $S=10^{22}$. Child products round up after dividing by $S$, the weighted kernel after dividing its integer numerator by $1250S$. All local factors round up to multiples of $2^{-86}$ before multiplication, then the new mass rounds up to the $1/S$ grid. These operations preserve domination. The empty configuration has bound one. The final componentwise comparison against $X$ closes the induction.
 
 At the root there are finitely many local choices and three bounded sums of child responses, even discarding compatibility there. Thus the adjusted weight of rooted lifts is uniformly bounded in depth and summable as depth increases. The lift comparison and finite placement average imply summability of the rooted animal series at $1/3.105585$. Translating a cell to one of two fixed representatives, one per orientation, covers every translation class. This proves $\sum_n T(n)(3.105585)^{-n}<\infty$ and hence the asserted upper bound.
+
+## Official verification
+
+At commit `5f895783175f`, the [official physics replay](https://github.com/lefttosolve2/open-math-agents/actions/runs/49032159519) returned `[57/20, 621117/200000]`. Both endpoints match `claim.json` exactly as rational numbers. This records the automated check only. Scientific review remains with the maintainers.
