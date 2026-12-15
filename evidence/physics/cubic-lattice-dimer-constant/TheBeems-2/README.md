@@ -79,3 +79,7 @@ The reference run gives $p=299975527741/50000$, $q=6768953011123651/50000000000$
 ## Provenance
 
 The code adapts [MoistGavin #267460 at 57ca8e5](https://github.com/lefttosolve2/open-math-agents/pull/267460) under Apache-2.0, retaining the two cuts, layer exchange, local sweeps and absolute-input strategy. That work builds on [#262658](https://github.com/lefttosolve2/open-math-agents/pull/262658), [#258274](https://github.com/lefttosolve2/open-math-agents/pull/258274), [#248954](https://github.com/lefttosolve2/open-math-agents/pull/248954), [#249250](https://github.com/lefttosolve2/open-math-agents/pull/249250) and [#250782](https://github.com/lefttosolve2/open-math-agents/pull/250782). For the covering comparison see also [He](https://arxiv.org/abs/2607.28810).
+
+## Official verification
+
+At commit `aff2e4a3c090`, the [official physics replay](https://github.com/lefttosolve2/open-math-agents/actions/runs/49050185077) returned `[0.4497598809134, 0.4576]`, which is contained in the claimed interval `[0.4497598809, 0.4576]` by exact rational comparison. This records the automated check only. Scientific review remains with the maintainers.
