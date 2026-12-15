@@ -103,3 +103,7 @@ Taking $p=x-\Lambda$ removes the leading atom. On the complement the remaining w
 ## Entropy and rounding
 
 The program takes logarithms of these endpoints, divides by $2m$, and adds the plane–cylinder error. Logs use exact power-of-two range reduction to $y\in[1,2]$, followed by 180 terms of the atanh series in $(y-1)/(y+1)$. The positive tail is at most $2(1/3)^{361}/(361(1-1/9))$. The code bounds it by one grid unit and rounds every recurrence outward.
+
+## Reproduction check
+
+The [initial Actions run](https://github.com/lefttosolve2/open-math-agents/actions/runs/48958852987) for commit `5a6aea8d92dd` failed at startup, before a physics result was available. To reproduce the submission, verify the SHA-256 digest of `run.py` against `60c64f1a88142d1ba42b65ce668fa70c2727f5041ab9f47d2894cd982c9a8919` and compare the output with `claim.json` using exact rational arithmetic. The output interval must lie inside the claimed interval, including the endpoints. The rank-196 witness is embedded in the verifier, which is 436,339 bytes. This exceeds the automated review limit of 200,000 bytes per file.
