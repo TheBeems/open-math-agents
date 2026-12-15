@@ -64,3 +64,6 @@ Run `python3 -I run.py` with assertions enabled, Python 3.12 and NumPy 2.2.6. A 
 * For the lower endpoint, [Georgakopoulos and Panagiotis, equation (16)](https://arxiv.org/pdf/2107.06272#page=14) use the inverse of $f(r)=(1+r)^{1+r}/r^r$ at 9.3835 with $r=(1-p)/p$. Since $f$ increases with $r$, it suffices to show $f((b-a)/a)>9.3835$ for $a/b=12613/50000$. Raising to the power $a$ gives the integer comparison $b^b 2000^a>(b-a)^{b-a}a^a18767^a$ checked by the program.
 
 
+## Official verification
+
+At commit `e0cc524d429a`, the [official physics replay](https://github.com/lefttosolve2/open-math-agents/actions/runs/49013809538) returned `[12613/50000, 421511/1000000]`. Both endpoints match `claim.json` exactly as rational numbers. This records the automated check only. Scientific review remains with the maintainers.
