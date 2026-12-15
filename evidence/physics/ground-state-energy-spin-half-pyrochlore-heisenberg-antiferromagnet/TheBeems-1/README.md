@@ -391,6 +391,6 @@ Apache-2.0.
 
 ## Official verification
 
-The [official physics replay](https://github.com/lefttosolve2/open-math-agents/actions/runs/49523742416) at `bd284070fd85` returned `[-9/16, -0.487366832]`. Its upper endpoint is slightly tighter than the local value `-0.487366822` reported in the PR. Both intervals lie inside `[-9/16, -0.48736]` by exact rational comparison. The claim retains the conservative upper endpoint. Scientific review remains with the maintainers.
+The [official physics replay](https://github.com/lefttosolve2/open-math-agents/actions/runs/49523742416) at `bd284070fd85` returned `[-9/16, -0.487366832]`. A [second official replay](https://github.com/lefttosolve2/open-math-agents/actions/runs/49526299082) at `c3a0507b6b1d` returned the same interval. Both runs place the upper endpoint exactly `0.000006832` below the claimed endpoint. The replayed upper endpoint is slightly tighter than the local value `-0.487366822` reported in the PR. Both intervals lie inside `[-9/16, -0.48736]` by exact rational comparison. The claim retains the conservative upper endpoint. Scientific review remains with the maintainers.
 
 The SHA-256 digest of `run.py` is `db9388a45b6cb22242baffd9f08260626e8bc8a67a1ad0d6e946ff61ba745e10`.
