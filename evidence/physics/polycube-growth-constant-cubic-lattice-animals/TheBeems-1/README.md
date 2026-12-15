@@ -60,3 +60,7 @@ In row $i$ use units $2^{e_i-150-16}$. The target $pm_i 2^{16}$ fits below $2^{6
 ## Reproduction
 
 Run **python3 -I run.py** with the pinned physics environment. No input files or network are needed. The graph has 78,589,516 live states. All 157,179,032 choices are checked. The verifier may expand different numbers of long rows if floating-point proposals vary. The bound is printed only if the exact test passes throughout.
+
+## Reproduction check
+
+The [initial Actions run](https://github.com/lefttosolve2/open-math-agents/actions/runs/49043815335) for commit `a994bb2b71c0` failed at startup, before a physics result was available. To reproduce the submission, verify the SHA-256 digest of `run.py` against `2440dd4a250322ed3e70c3fe5e26b26210b1046e503d3660622a7c3c3c432480` and compare the output with `claim.json` using exact rational arithmetic. The output interval must lie inside the claimed interval, including the endpoints.
