@@ -68,6 +68,8 @@ The final check uses 114 congruence pairs and 225 comparisons with 1,567 auxilia
 
 ## Official verification
 
-At commit `2986c154ad38`, the [official physics replay](https://github.com/lefttosolve2/open-math-agents/actions/runs/48988423516) returned `[0.2177323, 0.2528]`. Both endpoints match `claim.json` exactly as rational numbers. This records the automated check only. Scientific review remains with the maintainers.
+At commit `2986c154ad38`, the [official physics replay](https://github.com/lefttosolve2/open-math-agents/actions/runs/48988423516) returned `[0.2177323, 0.2528]`. Both endpoints match `claim.json` exactly as rational numbers.
+
+Only the lower endpoint is certified by the computation. The function `lower()` checks the exponential estimate, the comparison of the two coupling ratios and the signed polynomial inequalities. The final JSON pairs this value with the published upper bound `0.2528`. The replay does not give a new derivation of that upper bound.
 
 The replay used the same `run.py` as this revision. Its SHA-256 digest is `89e56975c174a56801d46c24e81fa89cf3d495a535d9030316fec01cadda9d0d`.
