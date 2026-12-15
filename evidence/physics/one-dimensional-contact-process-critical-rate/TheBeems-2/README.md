@@ -165,3 +165,5 @@ Use Python 3.12 and NumPy 2.2.6. A numerical proposal is trained at 1.6221 by re
 ## Official verification
 
 At commit `45cfefba92b3`, the [official physics replay](https://github.com/lefttosolve2/open-math-agents/actions/runs/49005262390) returned `[16221/10000, 1.942]`. Both endpoints match `claim.json` exactly as rational numbers. This records the automated check only. Scientific review remains with the maintainers.
+
+The replay used the same `run.py` as this revision. Its SHA-256 digest is `0c657276c077a3eb1c562ceba9285a911dd45607b7a66197f7db09955f106a27`.
