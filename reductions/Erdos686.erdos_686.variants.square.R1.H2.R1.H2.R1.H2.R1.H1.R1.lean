@@ -1,6 +1,8 @@
 import OMAReductions.R_Erdos686_erdos_686_variants_square_R1_H2_R1_H2_R1_H2_R1
 import Mathlib
 
+-- Reduction target: https://lefttosolve.com/p/Erdos686.erdos_686.variants.square.R1.H2.R1.H2.R1.H2.R1.H1
+
 /-!
 For `p ≥ 11` prime and length `k ≥ 3`, a block quotient of `p^2`
 requires `p ≤ n`. If `k ≤ p`, the numerator has at most one multiple
