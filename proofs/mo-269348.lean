@@ -1,65 +1,27 @@
 import OMAStatements.S_mo_269348
-import Mathlib
 
+-- The integer m is the resultant of p and X^N - 1, which is a combination of the two polynomials.
 open Polynomial
 
-namespace OMA_Helpers
-
-lemma clear (q : ℚ[X]) : ∃ d : ℤ, d ≠ 0 ∧ ∃ r : ℤ[X],
-    r.map (algebraMap ℤ ℚ) = C (algebraMap ℤ ℚ d) * q := by
-  obtain ⟨b, hb⟩ := IsLocalization.integerNormalization_map_to_map (nonZeroDivisors ℤ) q
-  refine ⟨b, nonZeroDivisors.coe_ne_zero b, _, hb.trans ?_⟩
-  ext i
-  simp [Submonoid.smul_def]
-
-lemma bez (p : ℤ[X]) (h : ∀ n : ℕ, 0 < n → ¬ cyclotomic n ℤ ∣ p) (N : ℕ) (hN : 0 < N) :
-    ∃ m : ℤ, m ≠ 0 ∧ ∃ a b : ℤ[X], a * p + b * (X ^ N - 1) = C m := by
-  have hc : IsCoprime (p.map (algebraMap ℤ ℚ)) (X ^ N - 1 : ℚ[X]) := by
-    rw [← prod_cyclotomic_eq_X_pow_sub_one hN]
-    refine IsCoprime.prod_right fun i hi => ?_
-    have hi0 : 0 < i := Nat.pos_of_mem_divisors hi
-    refine ((cyclotomic.irreducible_rat hi0).coprime_iff_not_dvd.2 ?_).symm
-    intro hd
-    apply h i hi0
-    rw [← map_cyclotomic i (algebraMap ℤ ℚ)] at hd
-    exact (Polynomial.map_dvd_map _ (algebraMap ℤ ℚ).injective_int (cyclotomic.monic i ℤ)).1 hd
-  obtain ⟨u, v, huv⟩ := hc
-  obtain ⟨d, hd, a, ha⟩ := clear u
-  obtain ⟨e, he, b, hb⟩ := clear v
-  refine ⟨d * e, mul_ne_zero hd he, C e * a, C d * b, ?_⟩
-  apply Polynomial.map_injective (algebraMap ℤ ℚ) (algebraMap ℤ ℚ).injective_int
-  simp only [Polynomial.map_add, Polynomial.map_mul, Polynomial.map_sub, Polynomial.map_pow,
-    map_X, Polynomial.map_one, map_C, ha, hb, C_mul]
-  linear_combination (C (algebraMap ℤ ℚ d) * C (algebraMap ℤ ℚ e)) * huv
-
-end OMA_Helpers
-
 theorem OMA.solution : type_of% @OMA.S_mo_269348.main := by
-  intro p
-  constructor
-  · intro h N hN
-    obtain ⟨m, hm, a, b, hab⟩ := OMA_Helpers.bez p h N hN
-    refine ⟨m, hm, ?_⟩
-    intro G _ s x hx hs
-    have h1 := congrArg (fun q => aeval s q x) hab
-    simpa [hx, hs] using h1.symm
-  · intro h n hn hd
-    obtain ⟨m, hm, H⟩ := h n hn
-    have hz := Complex.isPrimitiveRoot_exp n hn.ne'
-    generalize Complex.exp _ = z at hz
-    have hr : aeval z p = 0 := by
-      obtain ⟨q, rfl⟩ := hd
-      have : aeval z (cyclotomic n ℤ) = 0 := by
-        have := hz.isRoot_cyclotomic hn
-        rw [← map_cyclotomic n (algebraMap ℤ ℂ), IsRoot.def, eval_map_algebraMap] at this
-        exact this
-      rw [map_mul, this, zero_mul]
-    have := H ℂ (Algebra.lmul ℤ ℂ z) 1 ?_ ?_
-    · simp at this
-      exact hm this
-    · have h2 := aeval_algHom_apply (Algebra.lmul ℤ ℂ) z p
-      rw [hr, map_zero] at h2
-      have h3 := congrArg (fun f : Module.End ℤ ℂ => f 1) h2
-      simpa using h3
-    · rw [← map_pow, hz.pow_eq_one]
-      simp
+  refine fun p => ⟨fun h N hN => ?_, fun h n hn ⟨q, e⟩ => ?_⟩
+  · let f := algebraMap ℤ ℚ
+    have j := f.injective_int
+    have hc : IsCoprime (p.map f) ((X ^ N - 1 : ℤ[X]).map f) := by
+      rw [← prod_cyclotomic_eq_X_pow_sub_one hN, Polynomial.map_prod]
+      refine .prod_right fun i hi => ?_
+      have hi := Nat.pos_of_mem_divisors hi
+      have k := (cyclotomic.irreducible_rat hi).coprime_iff_not_dvd (n := p.map f)
+      rw [← map_cyclotomic i f, map_dvd_map _ j (cyclotomic.monic i ℤ)] at k
+      exact (k.2 (h i hi)).symm
+    have ⟨a, b, _, _, e⟩ := exists_mul_add_mul_eq_C_resultant p (X ^ N - 1) le_rfl le_rfl (.inr (by simpa using (natDegree_X_pow_sub_C (R := ℤ) (r := 1)).trans_ne hN.ne'))
+    refine ⟨p.resultant (X ^ N - 1), fun z => resultant_ne_zero _ _ hc ?_, fun G _ s x u v => ?_⟩
+    rotate_left
+    · simpa [mul_comm _ a, mul_comm _ b, u, v] using (congr(aeval s $e x)).symm
+    · simp only [natDegree_map_eq_of_injective j, resultant_map_map, z, map_zero]
+  · obtain ⟨m, hm, H⟩ := h n hn
+    have z := Complex.isPrimitiveRoot_exp n hn.ne'
+    have r := minpoly.aeval ℤ (Complex.exp (2 * Real.pi * Complex.I / n))
+    rw [← cyclotomic_eq_minpoly z hn] at r
+    have := H ℂ (Algebra.lmul ℤ ℂ _) 1 (by rw [aeval_algHom_apply, e, map_mul, r]; simp) (by rw [← map_pow, z.pow_eq_one]; simp)
+    simp_all

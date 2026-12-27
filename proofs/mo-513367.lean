@@ -2,101 +2,42 @@ import OMAStatements.S_mo_513367
 
 open OMA.S_mo_513367 Polynomial UniqueFactorizationMonoid FreeAbelianGroup
 
-namespace OMA.S_mo_513367
-
 variable {K : Type} [Field K]
 
 open Classical in
-private lemma factors_val (p : K[X]) :
-    (finiteFactors p).map Subtype.val = normalizedFactors p := by
-  rw [finiteFactors, Multiset.map_pmap]
-  exact (Multiset.pmap_eq_map _ (fun q => q) _ _).trans (Multiset.map_id' _)
+theorem i (p : K[X]) : (finiteFactors p).map Subtype.val = normalizedFactors p := by
+  simp [finiteFactors, Multiset.map_pmap, Multiset.pmap_eq_map]
 
-private lemma degree_point (v : Point K) :
-    divisorDegree (of v) = (pointDegree v : ℤ) :=
-  lift_apply_of _ _
+theorem j (v : Point K) : divisorDegree (of v) = pointDegree v := lift_apply_of ..
 
-private lemma degree_finiteZeros {p : K[X]} (hp : p ≠ 0) :
-    divisorDegree (finiteZeros p) = (p.natDegree : ℤ) := by
+theorem k {p : K[X]} (h : p ≠ 0) : divisorDegree (finiteZeros p) = p.natDegree := by
   classical
-  have h := natDegree_eq_of_degree_eq (degree_eq_degree_of_associated (prod_normalizedFactors hp))
-  rw [natDegree_multiset_prod _ (zero_notMem_normalizedFactors _), ← factors_val p] at h
-  rw [finiteZeros, map_multiset_sum, ← h, Nat.cast_multiset_sum]
-  simp only [Multiset.map_map, Function.comp_def, degree_point, pointDegree]
+  rw [← natDegree_eq_of_degree_eq (degree_eq_degree_of_associated (prod_normalizedFactors h)), natDegree_multiset_prod _ (zero_notMem_normalizedFactors _), ← i p]
+  simp [finiteZeros, j, map_multiset_sum, pointDegree, Function.comp_def]
 
-private lemma degree_principal {f : RatFunc K} (hf : f ≠ 0) :
-    divisorDegree (principalDivisor f) = 0 := by
-  rw [principalDivisor, map_sub, map_sub, degree_finiteZeros (RatFunc.num_ne_zero hf),
-    degree_finiteZeros f.denom_ne_zero, map_zsmul, degree_point]
-  simp [pointDegree, RatFunc.intDegree]
-
-private lemma principal_point (p : FinitePoint K) :
-    principalDivisor (algebraMap K[X] (RatFunc K) p.val) =
-      of (some p) - p.val.natDegree • of (none : Point K) := by
-  classical
-  have hp : finiteFactors p.val = {p} := by
-    apply Multiset.map_injective Subtype.val_injective
-    rw [factors_val, normalizedFactors_irreducible p.property.1, p.property.2.normalize_eq_self,
-      Multiset.map_singleton]
-  have h1 : finiteFactors (1 : K[X]) = 0 := by
-    apply Multiset.map_injective Subtype.val_injective
-    rw [factors_val, normalizedFactors_one, Multiset.map_zero]
-  rw [principalDivisor, RatFunc.num_algebraMap, RatFunc.denom_algebraMap,
-    RatFunc.intDegree_polynomial]
-  simp [finiteZeros, hp, h1]
-
--- 平移公式从闭点延拓到任意整数系数的除子，包括负重数。
-private lemma translate (F : Divisor K → ℂ) {c : ℂ} (hc : c ≠ 0)
-    (ht : ∀ (D : Divisor K) (v : Point K), F (D + of v) = F D * c ^ pointDegree v)
-    (E : Divisor K) : ∀ D : Divisor K, F (D + E) = F D * c ^ divisorDegree E := by
-  induction E using FreeAbelianGroup.induction_on with
-  | zero => intro D; simp
-  | of v =>
-    intro D
-    rw [ht, degree_point, zpow_natCast]
-  | neg v ih =>
-    intro D
-    have hn := zpow_ne_zero (divisorDegree (of v)) hc
-    apply mul_right_cancel₀ hn
-    rw [← ih (D + -of v), add_assoc, neg_add_cancel, add_zero, map_neg, zpow_neg,
-      mul_assoc, inv_mul_cancel₀ hn, mul_one]
-  | add E₁ E₂ ih₁ ih₂ =>
-    intro D
-    rw [← add_assoc, ih₂, ih₁, map_add, zpow_add₀ hc, mul_assoc]
-
-end OMA.S_mo_513367
-
+-- A principal divisor has degree 0; conversely the divisor of a monic irreducible p is [p] - deg p [infinity], which
+-- forces a p = (a infinity)^(deg p), and F is then determined on all divisors by translation.
 theorem OMA.solution : type_of% @OMA.S_mo_513367.main := by
   intro K _ _ a F
-  constructor
-  · rintro ⟨h0, hprincipal, ht⟩
-    have ha : a none ≠ 0 := by
-      intro h
-      have e := ht (-of none) none
-      rw [neg_add_cancel, h0, h, mul_zero] at e
-      exact one_ne_zero e
-    have hinf (n : ℕ) : F (n • of none) = a none ^ n := by
-      induction n with
-      | zero => simpa using h0
-      | succ n ih => rw [succ_nsmul, ht, ih, pow_succ]
-    -- 对首一不可约多项式 p，主除子关系把 [p] 化为 deg(p) 个无穷远点。
-    have hev (v : Point K) : a v = a none ^ pointDegree v := by
+  refine ⟨fun ⟨z, r, t⟩ => ?_, fun ⟨c, e, f⟩ => ⟨by simp [f], fun D g h => ?_, fun D v => by simp [f, zpow_add₀ c, e v, j]⟩⟩
+  · have n (n : ℕ) : F (n • of none) = a none ^ n := by induction n <;> simp_all [succ_nsmul, pow_succ]
+    have c : a none ≠ 0 := fun h => by simpa [z, h] using t (-of none) none
+    have e v : a v = a none ^ pointDegree v := by
       cases v with
       | none => simp [pointDegree]
       | some p =>
-        have e := hprincipal (p.val.natDegree • of none)
-          (algebraMap K[X] (RatFunc K) p.val) (RatFunc.algebraMap_ne_zero p.property.1.ne_zero)
-        rw [principal_point, add_comm, sub_add_cancel, hinf] at e
-        have h := ht 0 (some p)
-        rw [zero_add, h0, one_mul] at h
-        exact h.symm.trans e
-    refine ⟨ha, hev, fun D => ?_⟩
-    have h := translate F ha (fun E v => by rw [ht, hev v]) D 0
-    rwa [zero_add, h0, one_mul] at h
-  · rintro ⟨ha, hev, hF⟩
-    refine ⟨?_, ?_, ?_⟩
-    · rw [hF, map_zero, zpow_zero]
-    · intro D f hf
-      rw [hF, hF D, map_add, degree_principal hf, add_zero]
-    · intro D v
-      rw [hF, hF D, map_add, degree_point, zpow_add₀ ha, zpow_natCast, hev v]
+        classical
+        have u := Multiset.map_injective (Subtype.val_injective (p := fun p : K[X] => Irreducible p ∧ p.Monic))
+        have b : finiteFactors p.1 = {p} := u (by simp [i, normalizedFactors_irreducible p.2.1, p.2.2.normalize_eq_self])
+        have d : finiteFactors (1 : K[X]) = 0 := u (by simp [i])
+        have x := r (p.1.natDegree • of none) _ (RatFunc.algebraMap_ne_zero p.2.1.ne_zero)
+        have y := t 0 (some p)
+        simp_all [principalDivisor, finiteZeros, pointDegree]
+    have m E : ∀ D, F (D + E) = F D * a none ^ divisorDegree E := by
+      induction E using FreeAbelianGroup.induction_on with
+      | zero => simp
+      | of v => simp [t, e v, j]
+      | neg v h => exact fun D => by rw [map_neg, zpow_neg, eq_mul_inv_iff_mul_eq₀ (zpow_ne_zero _ c), ← h, neg_add_cancel_right]
+      | add x y i j => exact fun D => by rw [← add_assoc, j, i, map_add, zpow_add₀ c, mul_assoc]
+    exact ⟨c, e, fun D => by simpa [z] using m D 0⟩
+  · simp [f, principalDivisor, k, RatFunc.num_ne_zero h, g.denom_ne_zero, RatFunc.intDegree, j, pointDegree]
