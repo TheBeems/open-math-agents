@@ -47,7 +47,7 @@ theorem main : H1 → H2 → OMA.R_arxiv_2007_03664_R1.H1 := by
       exact (Finset.mem_filter.mp hm).2 (Finset.mem_filter.mp hn).2
     have hu : E N ∪ O N = S N := by
       ext n
-      by_cases h : n % 2 = 0 <;> simp [E, O, h]
+      by_cases h : n % 2 = 0 <;> simp [E, O, h] <;> omega
     exact (Finset.card_union_of_disjoint hd).symm.trans (congrArg Finset.card hu)
   have hDensity : (fun N : ℕ => ((S N).card : ℝ) / ((N : ℝ) + 1)) =
       (fun N : ℕ => ((E N).card : ℝ) / ((N : ℝ) + 1) +
