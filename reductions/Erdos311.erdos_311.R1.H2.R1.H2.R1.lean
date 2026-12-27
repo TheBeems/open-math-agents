@@ -68,8 +68,8 @@ theorem main : H1 → H2 → OMA.R_Erdos311_erdos_311_R1_H2_R1.H2 := by
     refine (mul_lt_mul_of_pos_left hpow (Real.exp_pos (Real.sqrt n / 2))).trans_le ?_
     rw [sq, ← Real.exp_add, ← Real.exp_add]
     apply Real.exp_le_exp.mpr
-    push_cast
-    linarith
+    push_cast at hroot ⊢
+    linarith only [hroot]
   have cover (M : ℕ) : N ≤ M → ∃ n ≥ N, P n ∧ n ≤ M ∧ M ≤ 2 * n := by
     induction M with
     | zero => omega
