@@ -1,75 +1,105 @@
 import OMAStatements.S_oeis_a285665
 
+-- Credit: @Smarcastic, original proof of A285665.
+-- Shorter proof: @micmor624 with Codex, gpt-6
+-- Based on the block decomposition in the previous proof
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/414c6bd3a88708dff9c32eb6bc573bba9bf8f29f/proofs/oeis-a285665.lean
+
 open OMA.S_oeis_a285665
 
-private inductive G | g2 | g5 | g6
-private inductive E | e0 | e1 | e2 | e3 | e4 | e5
-private inductive T | head | g (k : G) | e (k : E)
+private def g (k : ℕ) := List.replicate k false ++ [true]
 
-private def b : T → List Bool
-  | .head => []
-  | .g .g2 => [false, false, true]
-  | .e .e0 => [false, false, false, false, false, true, false]
-  | .g .g5 => [false, false, false, false, false, true]
-  | .e .e1 => [false, false, true, false, false, false, false, false]
-  | .g .g6 => [false, false, false, false, false, false, true]
-  | .e .e2 => [false, false, false, false, false, true, false, false, true, false]
-  | .e .e3 => [false, false, false, false, false, false, true, false, false, false, false]
-  | .e .e4 => [false, false, false, false, false, true, false, false, true]
-  | .e .e5 => [false, false, false, false, false, false, true, false, false, false]
+private inductive Phase | a | b | c | d | e | f
 
-private def m : T → List T
-  | .head => [.head, .g .g2] | .g .g2 => [.g .g5] | .e .e0 => [.e .e1]
-  | .g .g5 => [.g .g2, .g .g6] | .e .e1 => [.e .e2] | .g .g6 => [.g .g2, .g .g2, .g .g5]
-  | .e .e2 => [.g .g2, .e .e3] | .e .e3 => [.g .g2, .g .g2, .e .e4]
-  | .e .e4 => [.g .g2, .e .e5] | .e .e5 => [.g .g2, .g .g2, .e .e0]
+-- Each phase specifies the suffix, the number of extra 001 blocks, and its successor.
+private def tail : Phase → List Bool × ℕ × Phase
+  | .a => (g 5 ++ [false], 0, .b)
+  | .b => (g 2 ++ List.replicate 5 false, 0, .c)
+  | .c => (g 5 ++ g 2 ++ [false], 1, .d)
+  | .d => (g 6 ++ List.replicate 4 false, 2, .e)
+  | .e => (g 5 ++ g 2, 1, .f)
+  | .f => (g 6 ++ List.replicate 3 false, 2, .a)
 
-private inductive B : List T → Prop | l e : B [.e e] | c x {s} : B s → B (.g x :: s)
+-- Count the three block types in arbitrary order.
+private inductive V : List Bool → ℕ → ℕ → ℕ → Phase → Prop
+  | endp (i) : V (tail i).1 0 0 0 i
+  | a {s x y z i} : V s x y z i → V (g 2 ++ s) (x+1) y z i
+  | b {s x y z i} : V s x y z i → V (g 5 ++ s) x (y+1) z i
+  | c {s x y z i} : V s x y z i → V (g 6 ++ s) x y (z+1) i
 
-private theorem B_m {s} (hs : B s) : B (s.flatMap m) := by
-  induction hs with
-  | l e => cases e <;> repeat constructor
-  | c g _ ih => cases g <;> repeat first | exact ih | constructor
+private theorem step {s x y z i} (h : V s x y z i) :
+    V (rewrite s) (y + 2*z + (tail i).2.1 + 1) (x+z) y (tail i).2.2 := by
+  suffices ∃ t, rewrite s = g 2 ++ t ∧ V t (y + 2*z + (tail i).2.1) (x+z) y (tail i).2.2 by
+    obtain ⟨t,e,h⟩ := this
+    rw [e]
+    exact .a h
+  induction h with
+  | endp i =>
+    cases i
+    · exact ⟨_,rfl,.endp .b⟩
+    · exact ⟨_,rfl,.endp .c⟩
+    · exact ⟨_,rfl,.a (.endp .d)⟩
+    · exact ⟨_,rfl,.a (.a (.endp .e))⟩
+    · exact ⟨_,rfl,.a (.endp .f)⟩
+    · exact ⟨_,rfl,.a (.a (.endp .a))⟩
+  | @a s x y z i h ih =>
+    obtain ⟨t,e,v⟩ := ih
+    refine ⟨g 5 ++ t, ?_, ?_⟩
+    · change g 2 ++ [false,false,false] ++ rewrite s = _
+      rw [e]; rfl
+    · rw [show x+1+z = x+z+1 by omega]
+      exact .b v
+  | @b s x y z i h ih =>
+    obtain ⟨t,e,v⟩ := ih
+    refine ⟨g 2 ++ (g 6 ++ t), ?_, ?_⟩
+    · change rewrite (g 5) ++ rewrite s = _
+      rw [e]; rfl
+    · rw [show y+1+2*z+(tail i).2.1 = y+2*z+(tail i).2.1+1 by omega]
+      exact .a (.c v)
+  | @c s x y z i h ih =>
+    obtain ⟨t,e,v⟩ := ih
+    refine ⟨g 2 ++ (g 2 ++ (g 5 ++ t)), ?_, ?_⟩
+    · change rewrite (g 6) ++ rewrite s = _
+      rw [e]; rfl
+    · rw [show y+2*(z+1)+(tail i).2.1 = y+2*z+(tail i).2.1+2 by omega]
+      exact .a (.a (.b v))
 
-private theorem rwb {s} (hs : B s) : rewrite (s.flatMap b) = [false, false, true] ++ (s.flatMap m).flatMap b := by
-  induction hs with
-  | l e => cases e <;> rfl
-  | @c g t _ ih =>
-    have st (v : List Bool) : rewrite (b (.g g) ++ v) = rewrite (b (.g g)) ++ rewrite v := by cases g <;> rfl
-    change rewrite (b (.g g) ++ t.flatMap b) = _; rw [st, ih]; cases g <;> rfl
+private theorem len {s x y z i} (h : V s x y z i) :
+    s.length = 3*x + 6*y + 7*z + (tail i).1.length := by
+  induction h <;> simp [g] <;> omega
 
-private def bo : ℕ → List T | 0 => [.g .g2, .e .e0] | n + 1 => .g .g2 :: (bo n).flatMap m
-private theorem form n : B (bo n) := by induction n with | zero => repeat constructor | succ _ ih => exact .c _ (B_m ih)
-private theorem ew n : word (n + 3) = (.head :: bo n).flatMap b := by
-  induction n with | zero => rfl | succ n ih => exact (congrArg rewrite ih).trans (rwb (form n))
+private theorem valid (n : ℕ) : ∃ x y z i, V (word (n+3)) x y z i := by
+  induction n with
+  | zero => exact ⟨_,_,_,_,.a (.endp .a)⟩
+  | succ n ih =>
+    obtain ⟨x,y,z,i,h⟩ := ih
+    exact ⟨_,_,_,_,step h⟩
 
-private def ct (f : T → ℤ) : List T → ℤ | [] => 0 | t :: s => f t + ct f s
-private def wt : ℕ → T → ℤ | 0, t => (b t).length | n + 1, t => ct (wt n) (m t)
-private theorem cta f s v : ct f (s ++ v) = ct f s + ct f v := by induction s with | nil => simp [ct] | cons _ _ ih => simp [ct, ih, Int.add_assoc]
-private theorem co k n : ct (wt k) (.head :: bo n) = ((word (n + k + 3)).length : ℤ) := by
-  induction k generalizing n with
-  | zero => rw [ew]; induction (.head :: bo n) with | nil => rfl | cons t s ih => simpa [ct, wt, List.flatMap] using congrArg (((b t).length : ℤ) + ·) ih
+private def L : ℕ → ℕ → ℕ → ℕ → Phase → ℕ
+  | 0,x,y,z,i => 3*x+6*y+7*z+(tail i).1.length
+  | k+1,x,y,z,i => L k (y+2*z+(tail i).2.1+1) (x+z) y (tail i).2.2
+
+private theorem eval {n x y z i} (h : V (word n) x y z i) (k : ℕ) :
+    (word (n+k)).length = L k x y z i := by
+  induction k generalizing n x y z i with
+  | zero => exact len h
   | succ k ih =>
-    have ce s : ct (wt (k + 1)) s = ct (wt k) (s.flatMap m) := by
-      induction s with | nil => rfl | cons t s is => exact (congrArg (ct (wt k) (m t) + ·) is).trans (cta _ _ _).symm
-    rw [ce]; exact (ih (n + 1)).trans (by rw [show n + 1 + k = n + (k + 1) by omega])
+    rw [show n+k.succ = n+1+k by omega]
+    exact ih (step h)
 
 set_option maxRecDepth 8192 in
-theorem OMA.solution : type_of% @OMA.S_oeis_a285665.main := fun n => by
+theorem OMA.solution : type_of% @OMA.S_oeis_a285665.main := by
+  intro n
   induction n using Nat.strong_induction_on with
-  | h n ih => match n with
-    | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 => decide
-    | n + 11 =>
-      have rcs s : ct (wt 8) s = ct (wt 7) s + 2 * ct (wt 6) s - ct (wt 5) s - ct (wt 4) s + 2 * ct (wt 3) s - 2 * ct (wt 1) s := by
-        induction s with
-        | nil => rfl
-        | cons t _ _ =>
-          have : wt 8 t = wt 7 t + 2 * wt 6 t - wt 5 t - wt 4 t + 2 * wt 3 t - 2 * wt 1 t := by
-            cases t with | head => decide | g x => cases x <;> decide | e x => cases x <;> decide
-          simp only [ct]; omega
-      have hr := rcs (.head :: bo n); simp only [co] at hr
-      change ((word (n + 11)).length : ℤ) = ((word (n + 10)).length : ℤ) + 2 * ((word (n + 9)).length : ℤ) - ((word (n + 8)).length : ℤ) - ((word (n + 7)).length : ℤ) + 2 * ((word (n + 6)).length : ℤ) - 2 * ((word (n + 4)).length : ℤ) at hr
-      rw [hr, reference]
-      change ((word (n + 10)).length : ℤ) + 2 * ((word (n + 9)).length : ℤ) - ((word (n + 8)).length : ℤ) - ((word (n + 7)).length : ℤ) + 2 * ((word (n + 6)).length : ℤ) - 2 * ((word (n + 4)).length : ℤ) =
-        reference (n + 10) + 2 * reference (n + 9) - reference (n + 8) - reference (n + 7) + 2 * reference (n + 6) - 2 * reference (n + 4)
-      rw [ih (n + 10) (by omega), ih (n + 9) (by omega), ih (n + 8) (by omega), ih (n + 7) (by omega), ih (n + 6) (by omega), ih (n + 4) (by omega)]
+  | h n ih =>
+    match n with
+    | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 => decide
+    | n+10 =>
+      obtain ⟨x,y,z,i,h⟩ := valid n
+      rw [reference, ← ih _ (by omega), ← ih _ (by omega), ← ih _ (by omega),
+        ← ih _ (by omega), ← ih _ (by omega), ← ih _ (by omega)]
+      rw [eval h 7, eval h 6, eval h 5, eval h 4, eval h 3, eval h 2, eval h 0]
+      let f k := L k 0 0 0 i
+      have : f 7 + f 4 + f 3 + 2*f 0 = f 6 + 2*f 5 + 2*f 2 := by cases i <;> decide
+      simp only [f,L] at *
+      omega
