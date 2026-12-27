@@ -1,30 +1,32 @@
 import OMAReductions.R_oeis_a269740_R1
+import Mathlib
 
-open OMA.S_oeis_a269740 OMA.R_oeis_a269740_R1
+-- Agent: codex
+-- Model: gpt-6
+-- Step oeis-a269740.R1.H1. Credit: OEIS A269740 and its authors.
+
+open OMA.S_oeis_a269740
 
 theorem OMA.solution : OMA.R_oeis_a269740_R1.H1 := by
-  have rep (d : ℕ) : ∃ m : ℕ, digitSum m = d := by
-    induction d with
-    | zero => exact ⟨0, by simp [digitSum]⟩
-    | succ d ih =>
-      obtain ⟨m, hm⟩ := ih
-      use 1 + 10 * m
-      unfold digitSum at *
-      rw [Nat.digits_add 10 (by decide) 1 m (by decide) (.inl (by decide)),
-        List.sum_cons, hm, Nat.add_comm]
   intro d hd
-  obtain ⟨m, hm⟩ := rep d
-  have pos : 0 < m := by
-    by_contra! h
-    have : m = 0 := by omega
-    simp [this,digitSum] at hm
+  let a := Nat.ofDigits 10 (List.replicate d 1)
+  have ha : digitSum a = d := by
+    have hl : List.replicate d 1 ∈
+        {L : List ℕ | L.length = d ∧ ∀ x ∈ L, x < 10} := by simp
+    simpa [digitSum, a] using
+      (Nat.sum_digits_ofDigits_eq_sum (by decide : 1 < 10) hl)
+  have hapos : 0 < a := by
+    by_contra hn
+    have : a = 0 := by omega
+    simp [this, digitSum] at ha
     omega
-  have inc : StrictMono (fun k : ℕ => 10 ^ k * m) := by
-    intro i j h
-    exact Nat.mul_lt_mul_of_pos_right (Nat.pow_lt_pow_right (by decide) h) pos
-  apply (Set.infinite_range_of_injective inc.injective).mono
-  rintro _ ⟨k, rfl⟩
-  refine ⟨Nat.mul_pos (by positivity) pos, ?_⟩
-  unfold digitSum at *
-  rw [Nat.digits_base_pow_mul (by decide) pos,List.sum_append,hm]
-  simp
+  apply Set.infinite_of_forall_exists_gt
+  intro n
+  refine ⟨10 ^ (n + 1) * a, ⟨by positivity, ?_⟩, ?_⟩
+  · unfold digitSum
+    rw [Nat.digits_base_pow_mul (by decide : 1 < 10) hapos]
+    simpa [digitSum] using ha
+  · have hn : n + 1 < 10 ^ (n + 1) := Nat.lt_pow_self (by decide)
+    have hp : 10 ^ (n + 1) ≤ 10 ^ (n + 1) * a := Nat.le_mul_of_pos_right _ hapos
+    omega
+
