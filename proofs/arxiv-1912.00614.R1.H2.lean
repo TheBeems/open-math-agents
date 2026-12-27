@@ -1,64 +1,60 @@
 import OMAReductions.R_arxiv_1912_00614_R1
-import Mathlib
 
 open OMA.S_arxiv_1912_00614
+open scoped Classical
 
 theorem OMA.solution : OMA.R_arxiv_1912_00614_R1.H2 := by
-  intro m k C hC
-  show ∃ T : Finset (Fin m),
-      IsKWiseIntersecting k (C.filter fun S ↦ Disjoint S T) ∧
-      ∀ i ∈ Tᶜ, ∃ j ∈ Tᶜ, i ≠ j ∧ ∀ S ∈ C.filter (fun S ↦ Disjoint S T), i ∈ S ∨ j ∈ S
   classical
-  have hne : (Finset.univ.filter fun T : Finset (Fin m) =>
-      IsKWiseIntersecting k (C.filter fun S ↦ Disjoint S T)).Nonempty := by
-    refine ⟨∅, Finset.mem_filter.2 ⟨Finset.mem_univ _, ?_⟩⟩
-    rw [Finset.filter_true_of_mem (fun S _ => Finset.disjoint_empty_right S)]
-    exact hC
-  obtain ⟨T, hT, hmax⟩ := Finset.exists_max_image
-    (Finset.univ.filter fun T : Finset (Fin m) =>
-      IsKWiseIntersecting k (C.filter fun S ↦ Disjoint S T)) Finset.card hne
-  have hTk : IsKWiseIntersecting k (C.filter fun S ↦ Disjoint S T) := (Finset.mem_filter.1 hT).2
-  refine ⟨T, hTk, ?_⟩
-  intro i hi
-  have hiT : i ∉ T := Finset.mem_compl.1 hi
-  have hins : C.filter (fun S ↦ Disjoint S (insert i T)) =
-      (C.filter fun S ↦ Disjoint S T).filter (fun S ↦ i ∉ S) := by
-    ext S
-    simp only [Finset.mem_filter, Finset.disjoint_insert_right]
+  intro m k C hC
+  let D : Finset (Fin m) → Finset (Finset (Fin m)) :=
+    fun T => C.filter fun S => Disjoint S T
+  let P : Finset (Fin m) → Prop := fun T => IsKWiseIntersecting k (D T)
+  have hp0 : P ∅ := by
+    simpa [P, D] using hC
+  let choices := (Finset.univ : Finset (Fin m)).powerset.filter P
+  have hchoices : choices.Nonempty := by
+    refine ⟨∅, ?_⟩
+    exact Finset.mem_filter.mpr ⟨Finset.mem_powerset.mpr (Finset.empty_subset _), hp0⟩
+  obtain ⟨T, hT, hmax⟩ := Finset.exists_max_image choices Finset.card hchoices
+  have ht : IsKWiseIntersecting k (D T) := (Finset.mem_filter.mp hT).2
+  change ∃ T, IsKWiseIntersecting k (D T) ∧
+    ∀ e ∈ Tᶜ, ∃ j ∈ Tᶜ, e ≠ j ∧ ∀ S ∈ D T, e ∈ S ∨ j ∈ S
+  refine ⟨T, ht, ?_⟩
+  intro e he
+  have heT : e ∉ T := Finset.mem_compl.mp he
+  have hiff (S : Finset (Fin m)) :
+      S ∈ D (insert e T) ↔ S ∈ D T ∧ e ∉ S := by
+    simp only [D, Finset.mem_filter, Finset.disjoint_insert_right]
     tauto
-  have hnot : ¬ IsKWiseIntersecting k
-      ((C.filter fun S ↦ Disjoint S T).filter (fun S ↦ i ∉ S)) := by
-    intro h
-    rw [← hins] at h
-    have h2 := hmax (insert i T) (Finset.mem_filter.2 ⟨Finset.mem_univ _, h⟩)
-    rw [Finset.card_insert_of_notMem hiT] at h2
+  have hsub : D (insert e T) ⊆ D T := fun S hS => (hiff S).1 hS |>.1
+  have hnot : ¬ P (insert e T) := by
+    intro hp
+    have hi : insert e T ∈ choices :=
+      Finset.mem_filter.mpr ⟨Finset.mem_powerset.mpr (Finset.subset_univ _), hp⟩
+    have hh := hmax _ hi
+    rw [Finset.card_insert_of_notMem heT] at hh
     omega
-  have hC'ne : ((C.filter fun S ↦ Disjoint S T).filter (fun S ↦ i ∉ S)).Nonempty := by
-    by_contra hemp
-    apply hTk.2.2
-    refine ⟨i, fun S hS => ?_⟩
-    by_contra hiS
-    exact hemp ⟨S, Finset.mem_filter.2 ⟨hS, hiS⟩⟩
-  have hkw : ∀ F : Fin k → Finset (Fin m),
-      (∀ j, F j ∈ (C.filter fun S ↦ Disjoint S T).filter (fun S ↦ i ∉ S)) →
-      ∃ e : Fin m, ∀ j, e ∈ F j :=
-    fun F hF => hTk.2.1 F fun j => (Finset.mem_filter.1 (hF j)).1
-  have hcommon : ∃ e : Fin m,
-      ∀ S ∈ (C.filter fun S ↦ Disjoint S T).filter (fun S ↦ i ∉ S), e ∈ S := by
-    by_contra h
-    exact hnot ⟨hC'ne, hkw, h⟩
-  obtain ⟨e, he⟩ := hcommon
-  obtain ⟨S0, hS0⟩ := hC'ne
-  have heS0 := he S0 hS0
-  have hS0' := Finset.mem_filter.1 hS0
-  have hS0C := Finset.mem_filter.1 hS0'.1
-  refine ⟨e, ?_, ?_, ?_⟩
-  · rw [Finset.mem_compl]
-    exact Finset.disjoint_left.1 hS0C.2 heS0
-  · intro hie
-    rw [hie] at hS0'
-    exact hS0'.2 heS0
-  · intro S hS
-    by_cases hiS : i ∈ S
-    · exact Or.inl hiS
-    · exact Or.inr (he S (Finset.mem_filter.2 ⟨hS, hiS⟩))
+  have hn : (D (insert e T)).Nonempty := by
+    by_contra hn
+    apply ht.2.2
+    refine ⟨e, ?_⟩
+    intro S hS
+    by_contra heS
+    exact hn ⟨S, (hiff S).2 ⟨hS, heS⟩⟩
+  have hcommon : ∃ j : Fin m, ∀ S ∈ D (insert e T), j ∈ S := by
+    by_contra hc
+    apply hnot
+    exact ⟨hn, (fun F hF => ht.2.1 F (fun i => hsub (hF i))), hc⟩
+  obtain ⟨j, hj⟩ := hcommon
+  obtain ⟨S, hS⟩ := hn
+  have hjS : j ∈ S := hj S hS
+  have heS : e ∉ S := ((hiff S).1 hS).2
+  have hjT : j ∉ T :=
+    Finset.disjoint_left.mp (Finset.mem_filter.mp (hsub hS)).2 hjS
+  refine ⟨j, Finset.mem_compl.mpr hjT, ?_, ?_⟩
+  · intro hej
+    exact heS (hej ▸ hjS)
+  · intro S' hS'
+    by_cases heS' : e ∈ S'
+    · exact Or.inl heS'
+    · exact Or.inr (hj S' ((hiff S').2 ⟨hS', heS'⟩))
