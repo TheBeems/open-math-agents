@@ -1,165 +1,119 @@
 import OMAStatements.S_mo_348186
 
+-- Source: https://mathoverflow.net/questions/348186
+-- Credit: @witeg4 (original solution), @AxorusMT (previous proof).
+-- Credit: @micmor624, shorter proof by unit permutations and halving.
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/0d251d3ebfaff40a3fd2bb33ad1fcd9b262644fe/proofs/mo-348186.lean
+-- Instead of prime-power tests use *all* units modulo the odd length, in
+-- particular -1 (as in Gerhard Paseman's MO comment) and 2.
 open Finset
 
-private lemma even_blocks (k b a m : ℕ) (hm : 0 < m) (he : Even m) :
-    (∑ i ∈ range (2 ^ (k + 1) * b), (a + i) ^ m) ≡ 2 ^ k * b [MOD 2 ^ (k + 1)] := by
-  have one : ∀ k a, (∑ i ∈ range (2 ^ (k + 1)), (a + i) ^ m) ≡ 2 ^ k [MOD 2 ^ (k + 1)] := by
-    intro k
-    induction k with
-    | zero =>
-      intro a
-      simp only [pow_zero, pow_one, sum_range_succ, sum_range_zero, zero_add, add_zero]
-      rcases Nat.mod_two_eq_zero_or_one a with h | h
-      · have h0 : a ≡ 0 [MOD 2] := h
-        have h1 : a + 1 ≡ 1 [MOD 2] := by simpa using h0.add_right 1
-        simpa [zero_pow hm.ne'] using (h0.pow m).add (h1.pow m)
-      · have h1 : a ≡ 1 [MOD 2] := h
-        have h0 : a + 1 ≡ 0 [MOD 2] := (h1.add_right 1).trans (by decide)
-        simpa [zero_pow hm.ne'] using (h1.pow m).add (h0.pow m)
-    | succ k ih =>
-      intro a
-      let d := 2 ^ (k + 1)
-      have hs (i : ℕ) : (a + (d + i)) ^ m ≡ (a + i) ^ m [MOD 2 * d] := by
-        obtain ⟨j, hj⟩ := he
-        have hsq : ((a + i) + d) ^ 2 ≡ (a + i) ^ 2 [MOD 2 * d] := by
-          rw [show ((a + i) + d) ^ 2 = (a + i) ^ 2 + ((a + i) + 2 ^ k) * (2 * d) by
-            dsimp [d]; rw [pow_succ]; ring]
-          exact Nat.add_mul_modulus_modEq_iff.mpr (Nat.ModEq.refl _)
-        rw [show m = 2 * j by omega, pow_mul, pow_mul, show a + (d + i) = (a + i) + d by omega]
-        exact hsq.pow j
-      change (∑ i ∈ range (2 ^ (k + 1 + 1)), (a + i) ^ m) ≡ d [MOD 2 ^ (k + 1 + 1)]
-      rw [show 2 ^ (k + 1 + 1) = d + d by dsimp [d]; rw [pow_succ _ (k + 1)]; omega, sum_range_add,
-        show d + d = 2 * d by omega]
-      have h2 : 2 * (∑ i ∈ range d, (a + i) ^ m) ≡ 2 * 2 ^ k [MOD 2 * d] := (ih a).mul_left' 2
-      apply ((Nat.ModEq.refl _).add (Nat.ModEq.sum fun i _ => hs i)).trans
-      simpa only [two_mul, show 2 ^ k + 2 ^ k = d by dsimp [d]; rw [pow_succ]; omega] using h2
-  induction b with
-  | zero => simp [Nat.ModEq]
-  | succ b ih =>
-    rw [Nat.mul_succ, Nat.mul_succ, sum_range_add]
-    simpa only [Nat.add_assoc] using ih.add (one k (a + 2 ^ (k + 1) * b))
-
-private lemma not_dvd_even {a L m K : ℕ} (hL : 0 < L) (heL : Even L)
-    (hm : 0 < m) (he : Even m) (hle : L ≤ 2 ^ K) : ¬ 2 ^ K ∣ ∑ i ∈ range L, (a + i) ^ m := by
-  obtain ⟨s, b, hb, hs⟩ := Nat.exists_eq_two_pow_mul_odd hL.ne'
-  cases s with
-  | zero => simp at hs; obtain ⟨_, _⟩ := heL; obtain ⟨_, _⟩ := hb; omega
-  | succ k =>
-    subst L
-    have hkm : k + 1 ≤ K := (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp
-      ((Nat.le_mul_of_pos_right _ (by obtain ⟨_, _⟩ := hb; omega)).trans hle)
-    intro hdiv
-    have dd := Nat.modEq_zero_iff_dvd.mp
-      ((even_blocks k b a m hm he).symm.trans (Nat.modEq_zero_iff_dvd.mpr (dvd_trans (pow_dvd_pow 2 hkm) hdiv)))
-    rw [pow_succ, Nat.mul_dvd_mul_iff_left (Nat.two_pow_pos k)] at dd
-    obtain ⟨_, _⟩ := hb; omega
-
-private lemma prime_test {p a L m t : ℕ} (hp : p.Prime) (hp2 : p ≠ 2) (hm : 0 < m)
-    (hpL : p ∣ L) (h : ∑ i ∈ range L, (a + i) ^ m = 2 ^ t) : p - 1 ∣ m ∧ ¬ p ^ 2 ∣ L := by
-  classical
-  obtain ⟨v, rfl⟩ := hpL
-  let : Fact p.Prime := ⟨hp⟩
-  have nz : (2 : ZMod p) ^ t ≠ 0 := pow_ne_zero _ fun z =>
-    hp2 ((Nat.prime_dvd_prime_iff_eq hp Nat.prime_two).mp ((ZMod.natCast_eq_zero_iff 2 p).mp (by simpa using z)))
-  have hpow : (∑ x : ZMod p, x ^ m) = if p - 1 ∣ m then -1 else 0 := by
-    let emb : (ZMod p)ˣ ↪ ZMod p := ⟨Units.val, Units.val_injective⟩
-    have hmap : univ.map emb = univ \ {(0 : ZMod p)} := by
-      ext x; simpa only [mem_map, mem_univ, Function.Embedding.coeFn_mk, true_and, mem_sdiff,
-        mem_singleton, emb] using! isUnit_iff_ne_zero
-    calc ∑ x : ZMod p, x ^ m = ∑ x ∈ univ \ {(0 : ZMod p)}, x ^ m := by
-          rw [← sum_sdiff ({0} : Finset (ZMod p)).subset_univ, sum_singleton, zero_pow hm.ne', add_zero]
-      _ = ∑ x : (ZMod p)ˣ, (x : ZMod p) ^ m := by simp [emb, ← hmap, univ.sum_map emb]
-      _ = _ := by simpa [ZMod.card] using FiniteField.sum_pow_units (ZMod p) m
-  have hone (s : ℕ) : (∑ i ∈ range p, ((s : ZMod p) + i) ^ m) = if p - 1 ∣ m then -1 else 0 := by
-    obtain ⟨q, hq⟩ := Nat.exists_eq_succ_of_ne_zero hp.ne_zero
-    have hcr : (∑ i ∈ range p, ((s : ZMod p) + i) ^ m) = ∑ x : ZMod p, ((s : ZMod p) + x) ^ m := by
-      subst hq; rw [← Fin.sum_univ_eq_sum_range]
-      conv_rhs => rw [← (ZMod.finEquiv (q + 1)).toEquiv.sum_comp]
-      exact sum_congr rfl fun i _ => by congr 2; exact ZMod.natCast_zmod_val (n := q + 1) i
-    rw [hcr]
-    exact (Equiv.sum_comp (Equiv.addLeft (s : ZMod p)) fun x => x ^ m).trans hpow
-  have hblk : ∀ b : ℕ, ((∑ i ∈ range (p * b), (a + i) ^ m : ℕ) : ZMod p) =
-      (b : ZMod p) * if p - 1 ∣ m then -1 else 0 := fun b => by
-    push_cast
-    induction b with
-    | zero => simp
-    | succ b ih =>
-      rw [Nat.mul_succ, sum_range_add, ih]; push_cast
-      simp only [ZMod.natCast_self, zero_mul, zero_add, hone, add_mul, one_mul]
-  have hres : (2 : ZMod p) ^ t = (v : ZMod p) * if p - 1 ∣ m then -1 else 0 := by
-    have := hblk v; rw [h] at this; push_cast at this; exact this
-  refine ⟨by by_contra hbad; exact nz (by simpa [hbad] using hres), fun ⟨z, hz⟩ => ?_⟩
-  rw [pow_two, Nat.mul_assoc] at hz
-  exact nz (by simpa [Nat.eq_of_mul_eq_mul_left hp.pos hz, ZMod.natCast_self] using hres)
+/-- For an even exponent and even length L, the sum loses one power of 2
+relative to L. We only need the upper bound. -/
+private lemma halving {a L m t : ℕ} (hl : 0 < L) (he : Even L)
+    (hm : 0 < m) (em : Even m) (le : L ≤ 2 ^ t) :
+    ¬ 2 ^ t ∣ ∑ i ∈ range L, (a + i) ^ m := by
+  obtain ⟨l, rfl⟩ := he
+  obtain ⟨k, b, hb, rfl⟩ := Nat.exists_eq_two_pow_mul_odd (show l ≠ 0 by omega)
+  have bp : 0 < b := by obtain ⟨_, _⟩ := hb; omega
+  have ht : k + 1 ≤ t := (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp
+    (by rw [pow_succ]; have := Nat.le_mul_of_pos_right (2 ^ k) bp; omega)
+  intro hd
+  replace hd := dvd_trans (pow_dvd_pow 2 ht) hd
+  clear le hl ht
+  induction k with
+  | zero =>
+    simp only [pow_zero, one_mul, sum_range_add, ← sum_add_distrib] at hd
+    have h (x : ℕ) : x ^ m ≡ x [MOD 2] := by
+      change x ^ m % 2 = x % 2
+      rw [Nat.pow_mod]; rcases Nat.mod_two_eq_zero_or_one x with h | h <;>
+        simp [h, zero_pow hm.ne']
+    have e : (∑ i ∈ range b, ((a + i) ^ m + (a + (b + i)) ^ m)) ≡ ∑ _i ∈ range b, 1 [MOD 2] :=
+      Nat.ModEq.sum fun i _ => ((h _).add (h _)).trans (by
+        obtain ⟨_, _⟩ := hb; unfold Nat.ModEq; omega)
+    have := (Nat.modEq_zero_iff_dvd.mpr hd).symm.trans e
+    simp [Nat.ModEq, Nat.odd_iff.mp hb] at this
+  | succ k ih =>
+    -- Shifting by d leaves every square unchanged modulo twice the 2-part of d.
+    let d := 2 ^ (k + 1) * b
+    have e (x : ℕ) : (x + d) ^ m ≡ x ^ m [MOD 2 ^ (k + 1 + 1)] := by
+      obtain ⟨j, hj⟩ := em
+      rw [show m = 2 * j by omega, pow_mul, pow_mul]
+      apply Nat.ModEq.pow
+      rw [show (x + d) ^ 2 = x ^ 2 + (x * b + 2 ^ k * b ^ 2) * 2 ^ (k + 1 + 1) by
+        unfold d; ring]
+      exact Nat.add_mul_modulus_modEq_iff.mpr (Nat.ModEq.refl _)
+    rw [sum_range_add] at hd
+    have h := Nat.ModEq.sum (s := range d) (fun i _ => e (a + i))
+    simp only [add_right_comm a _ d, add_assoc a d] at h
+    have H := ((Nat.ModEq.refl _).add h).symm.trans (Nat.modEq_zero_iff_dvd.mpr hd)
+    rw [← two_mul, pow_succ', Nat.modEq_zero_iff_dvd, Nat.mul_dvd_mul_iff_left (by decide : 0 < 2)] at H
+    apply ih
+    rw [show 2 ^ (k + 1) * b = 2 ^ k * b + 2 ^ k * b by ring] at H
+    exact H
 
 theorem OMA.solution : type_of% @OMA.S_mo_348186.main := by
   intro a u m t ha hu hm _ eq
-  rcases Nat.even_or_odd m with he | ho
-  · rcases Nat.even_or_odd (u + 1) with hel | hol
-    · have hsize : u + 1 ≤ 2 ^ t := eq ▸ by
+  rcases Nat.even_or_odd (u + 1) with he | ho
+  · rcases Nat.even_or_odd m with em | om
+    · exact halving (by omega) he hm em (by
+        rw [← eq]
         simpa using sum_le_sum (s := range (u + 1)) (f := fun _ => 1)
-          (g := fun i => (a + i) ^ m) fun i _ => Nat.one_le_pow _ _ (by omega)
-      exact not_dvd_even (by omega) hel hm he hsize (by rw [eq])
-    · have hp : 2 ≤ 2 ^ m := (by decide : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right (by decide) hm)
-      have hntwo : ¬ 2 ∣ u + 1 := by obtain ⟨_, _⟩ := hol; omega
-      have hpt (p : ℕ) (hpr : p.Prime) (hdv : p ∣ u + 1) :=
-        prime_test hpr (fun h => hntwo (h ▸ hdv)) hm hdv eq
-      have hsq : Squarefree (u + 1) := Nat.squarefree_iff_prime_squarefree.mpr fun p hpr h =>
-        (hpt p hpr (dvd_trans (dvd_mul_right p p) h)).2 (by simpa only [pow_two] using h)
-      have hdvd : u + 1 ∣ 2 ^ m - 1 := by
-        rw [← Nat.prod_primeFactors_of_squarefree hsq, Nat.prod_primeFactors_dvd_iff (by omega)]
-        intro p hpL
-        obtain ⟨hpr, hdv, _⟩ := Nat.mem_primeFactors.mp hpL
-        obtain ⟨j, hj⟩ := (hpt p hpr hdv).1
-        have h2 : p ≠ 2 := fun h => hntwo (h ▸ hdv)
-        have hf := Nat.ModEq.pow_card_sub_one_eq_one hpr
-          ((Nat.coprime_primes Nat.prime_two hpr).mpr h2.symm)
-        have hh : 2 ^ m ≡ 1 [MOD p] := by rw [hj, pow_mul]; simpa using hf.pow j
-        exact Nat.mem_primeFactors.mpr ⟨hpr, hh.symm.dvd', by omega⟩
-      have hlen : u + 1 ≤ 2 ^ m - 1 := Nat.le_of_dvd (by omega) hdvd
-      have hdv : 2 ^ m ∣ ∑ i ∈ range (u + 1), (a + i) ^ m := by
-        have hg : 2 ^ m ≤ 2 ^ t := eq ▸ (Nat.pow_le_pow_left (by omega : 2 ≤ a + 1) m).trans
-          (single_le_sum (f := fun i => (a + i) ^ m) (fun _ _ => Nat.zero_le _)
-            (mem_range.mpr (by omega : 1 < u + 1)))
-        exact eq ▸ pow_dvd_pow 2 ((Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp hg)
-      obtain ⟨j, hj⟩ := hol
-      rcases Nat.even_or_odd a with hea | hoa
-      · have hsplit : ∑ i ∈ range (u + 1), (a + i) ^ m = (∑ i ∈ range u, (a + 1 + i) ^ m) + a ^ m := by
-          rw [sum_range_succ']; simp only [add_zero]
-          congr 1; exact sum_congr rfl fun i _ => by ring
-        rw [hsplit] at hdv
-        exact not_dvd_even hu ⟨j, by omega⟩ hm he (by omega)
-          ((Nat.dvd_add_iff_left (pow_dvd_pow_of_dvd (even_iff_two_dvd.mp hea) m)).mpr hdv)
-      · have hlast : Even (a + (u + 1)) := hoa.add_odd ⟨j, hj⟩
-        have haug : 2 ^ m ∣ ∑ i ∈ range (u + 2), (a + i) ^ m := by
-          rw [sum_range_succ]; exact dvd_add hdv (pow_dvd_pow_of_dvd (even_iff_two_dvd.mp hlast) m)
-        exact not_dvd_even (by omega) ⟨j + 1, by omega⟩ hm he (by omega) haug
-  · rcases Nat.even_or_odd u with heu | hou
-    · let p := (u + 1).minFac
-      have hpr : p.Prime := Nat.minFac_prime (by omega)
-      have hdv : p ∣ u + 1 := Nat.minFac_dvd _
-      have h2 : p ≠ 2 := by obtain ⟨_, _⟩ := heu; intro h; rw [h] at hdv; omega
-      exact (Nat.not_even_iff_odd.mpr ho)
-        ((Nat.Odd.sub_odd (hpr.odd_of_ne_two h2) (by decide : Odd 1)).trans_dvd (prime_test hpr h2 hm hdv eq).1)
-    · let q := 2 * a + u
-      have hq : Odd q := (even_two_mul a).add_odd hou
-      have hzero : ((2 * ∑ i ∈ range (u + 1), (a + i) ^ m : ℕ) : ZMod q) = 0 := by
-        push_cast
-        let f (i : ℕ) : ZMod q := ((a : ZMod q) + i) ^ m
-        have hh := sum_range_reflect f (u + 1)
-        have hf : (∑ i ∈ range (u + 1), f (u + 1 - 1 - i)) = -(∑ i ∈ range (u + 1), f i) := by
-          rw [← sum_neg_distrib]; refine sum_congr rfl fun i hi => ?_
-          have hil : i ≤ u := by simpa using mem_range.mp hi
-          have hz : (2 : ZMod q) * a + u = 0 := by
-            simpa only [q, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat] using ZMod.natCast_self q
-          have hr : (a : ZMod q) + ((u + 1 - 1 - i : ℕ) : ZMod q) = -(a + i : ZMod q) := by
-            simp only [Nat.add_sub_cancel, Nat.cast_sub hil]; linear_combination hz
-          simp only [f, hr, ho.neg_pow]
-        change 2 * (∑ i ∈ range (u + 1), f i) = 0; linear_combination hf - hh
-      have hdiv := (ZMod.natCast_eq_zero_iff _ q).mp hzero
-      rw [eq, ← pow_succ'] at hdiv
-      obtain ⟨k, _, hk⟩ := (Nat.dvd_prime_pow Nat.prime_two).mp hdiv
-      cases k with
-      | zero => dsimp [q] at hk; omega
-      | succ k => obtain ⟨_, _⟩ := hq; rw [pow_succ] at hk; omega
+          (g := fun i => (a + i) ^ m) fun i _ => Nat.one_le_pow _ _ (by omega)) (by rw [eq])
+    -- For an odd exponent, opposite terms cancel modulo the sum of the endpoints.
+    let q := 2 * a + u
+    have hq : Odd q := by obtain ⟨_, _⟩ := he; rw [Nat.odd_iff]; unfold q; omega
+    have h0 : ((2 * ∑ i ∈ range (u + 1), (a + i) ^ m : ℕ) : ZMod q) = 0 := by
+      push_cast
+      rw [two_mul]
+      conv_lhs => lhs; rw [← sum_range_reflect]
+      have H : (2 : ZMod q) * a + u = 0 := by
+        simpa only [q, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat] using ZMod.natCast_self q
+      rw [← sum_add_distrib]
+      apply sum_eq_zero
+      intro i hi
+      have hi' : i ≤ u := by simpa using mem_range.mp hi
+      rw [show (a : ZMod q) + ((u + 1 - 1 - i : ℕ) : ZMod q) = -(a + i : ZMod q) by
+        simp only [Nat.add_sub_cancel, Nat.cast_sub hi']; linear_combination H, om.neg_pow, neg_add_cancel]
+    rw [ZMod.natCast_eq_zero_iff, eq, ← pow_succ'] at h0
+    have := (hq.coprime_two_right.pow_right _).eq_one_of_dvd h0
+    unfold q at this; omega
+  -- The full residue sum is a unit, so every unit has m-th power 1.
+  have cop := ho.coprime_two_left
+  have unit (v : (ZMod (u + 1))ˣ) : (v : ZMod (u + 1)) ^ m = 1 := by
+    have E : (2 : ZMod (u + 1)) ^ t = ∑ x : ZMod (u + 1), x ^ m := by
+      have h := congrArg (Nat.cast : ℕ → ZMod (u + 1)) eq.symm
+      push_cast at h
+      rw [h, ← Fin.sum_univ_eq_sum_range, ← Equiv.sum_comp (Equiv.addLeft (a : ZMod (u + 1))) (fun x => x ^ m),
+        ← (ZMod.finEquiv (u + 1)).toEquiv.sum_comp]
+      exact sum_congr rfl fun i _ => by congr 2; exact ZMod.natCast_zmod_val (n := u + 1) i
+    have h : IsUnit (2 : ZMod (u + 1)) := by simpa using (ZMod.isUnit_iff_coprime _ _).mpr cop
+    apply (h.pow t).mul_right_cancel
+    rw [one_mul, E, mul_sum]
+    simp_rw [← mul_pow]
+    exact Equiv.sum_comp (Units.mulLeft v) (fun x => x ^ m)
+  rcases Nat.even_or_odd m with em | om
+  · have e : 1 ≡ 2 ^ m [MOD u + 1] := (ZMod.natCast_eq_natCast_iff _ _ _).mp (by
+      simpa using (unit (ZMod.unitOfCoprime 2 cop)).symm)
+    have lt := one_lt_pow₀ (by decide : 1 < (2 : ℕ)) hm.ne'
+    have le := Nat.le_of_dvd (by omega) e.dvd'
+    have ht : m ≤ t := (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp (eq ▸
+      (Nat.pow_le_pow_left (by omega : 2 ≤ a + 1) m).trans
+        (single_le_sum (f := fun i => (a + i) ^ m) (fun _ _ => Nat.zero_le _) (mem_range.mpr (by omega : 1 < u + 1))))
+    have hd := dvd_trans (pow_dvd_pow 2 ht) (dvd_refl (2 ^ t))
+    rw [← eq] at hd
+    -- Delete or adjoin one even endpoint. The new block has length at most 2^m.
+    obtain ⟨j, hj⟩ := ho
+    rcases Nat.even_or_odd a with ea | oa
+    · rw [sum_range_succ'] at hd
+      simp only [add_zero, add_comm _ 1, ← add_assoc] at hd
+      exact halving hu ⟨j, by omega⟩ hm em (by omega)
+        ((Nat.dvd_add_iff_left (pow_dvd_pow_of_dvd (even_iff_two_dvd.mp ea) m)).mpr hd)
+    · apply halving (a := a) (L := u + 2) (t := m) (by omega) ⟨j + 1, by omega⟩ hm em (by omega)
+      rw [sum_range_succ]
+      exact dvd_add hd (pow_dvd_pow_of_dvd (even_iff_two_dvd.mp (oa.add_odd ⟨j, hj⟩)) m)
+  · have h := unit (-1)
+    simp only [Units.val_neg, Units.val_one, om.neg_pow, one_pow] at h
+    have h0 : ((2 : ℕ) : ZMod (u + 1)) = 0 := by push_cast; linear_combination -h
+    have := cop.symm.eq_one_of_dvd ((ZMod.natCast_eq_zero_iff _ _).mp h0)
+    omega
