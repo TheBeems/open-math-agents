@@ -1,171 +1,152 @@
 import OMAReductions.R_minimum_symmetric_qubit_code_three_errors_R1_H2_R1_H2_R1
+import Mathlib.Data.Finset.Powerset
+import Mathlib.Data.Fintype.Card
 
-/-!
-# Dicke-subspace reduction for `minimum-symmetric-qubit-code-three-errors.R1.H2.R1.H2.R1.H1` (`n = 33`)
-
-Adapted from Chucheng Xiang's MIT-licensed `pi-qec-t3-exact` v1.0.0
-(https://doi.org/10.5281/zenodo.25003938, `lean/PIQEC/Defs.lean`, `PauliDicke.lean`,
-and `Lower/SpinCasimir.lean`).
-Copyright (c) 2026 Chucheng Xiang (MIT License).
--/
-
-namespace DickeH1
+namespace MinimumSymmetricQubitCodeThreeErrorsR1H2R1H2R1H1
 
 open OMA.S_minimum_symmetric_qubit_code_three_errors
 
-private def hw {n : ℕ} (x : Fin n → Bool) : ℕ :=
+private def wt {n : ℕ} (x : Fin n → Bool) : ℕ :=
   (Finset.univ.filter (fun i : Fin n => x i = true)).card
 
-private lemma hw_le {n : ℕ} (x : Fin n → Bool) : hw x ≤ n := by
-  calc hw x
-      ≤ (Finset.univ : Finset (Fin n)).card := Finset.card_filter_le _ _
-    _ = n := by simp
+private def canon {n : ℕ} (k : ℕ) : Fin n → Bool :=
+  fun i => decide (i.val < k)
 
-private lemma eq_of_isSymmetric_of_hw_eq {n : ℕ} {c : (Fin n → Bool) → ℂ}
-    (hc : IsSymmetric c) {x y : Fin n → Bool} (hxy : hw x = hw y) : c x = c y := by
-  let Sx : Finset (Fin n) := Finset.univ.filter (fun i => x i = true)
-  let Sy : Finset (Fin n) := Finset.univ.filter (fun i => y i = true)
-  have hcardT : Fintype.card {i : Fin n // i ∈ Sx} = Fintype.card {i : Fin n // i ∈ Sy} := by
-    rw [Fintype.card_coe, Fintype.card_coe]; exact hxy
-  have hcardF : Fintype.card {i : Fin n // i ∉ Sx} = Fintype.card {i : Fin n // i ∉ Sy} := by
-    simp only [Fintype.card_subtype_compl, Fintype.card_coe, Fintype.card_fin]
-    have : Sx.card = Sy.card := hxy
+private lemma wt_le {n : ℕ} (x : Fin n → Bool) : wt x ≤ n := by
+  simpa [wt] using Finset.card_le_univ (Finset.univ.filter (fun i : Fin n => x i = true))
+
+private lemma card_lt_filter {n k : ℕ} (hk : k ≤ n) :
+    (Finset.univ.filter (fun i : Fin n => i.val < k)).card = k := by
+  have h : (Finset.univ : Finset (Fin k)).card =
+      (Finset.univ.filter (fun i : Fin n => i.val < k)).card := by
+    refine Finset.card_bij (fun j _ => ⟨j.val, Nat.lt_of_lt_of_le j.isLt hk⟩) ?_ ?_ ?_
+    · intro j _
+      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, j.isLt⟩
+    · intro j₁ _ j₂ _ hEq
+      exact Fin.ext (congrArg (Fin.val : Fin n → ℕ) hEq)
+    · intro a ha
+      exact ⟨⟨a.val, (Finset.mem_filter.mp ha).2⟩, Finset.mem_univ _, Fin.ext rfl⟩
+  simpa using h.symm
+
+private lemma exists_perm_comp_eq_canon {n : ℕ} (x : Fin n → Bool) :
+    ∃ σ : Equiv.Perm (Fin n), x ∘ σ = canon (wt x) := by
+  let S : Finset (Fin n) := Finset.univ.filter (fun i : Fin n => x i = true)
+  let T : Finset (Fin n) := Finset.univ.filter (fun i : Fin n => i.val < wt x)
+  have hcardTS : T.card = S.card := by
+    simpa [T, S, wt] using card_lt_filter (n := n) (wt_le x)
+  have hcard1 : Fintype.card {i : Fin n // i ∈ T} = Fintype.card {i : Fin n // i ∈ S} := by
+    simpa [Fintype.card_coe] using hcardTS
+  have hsumT : Fintype.card {i : Fin n // i ∈ T} + Fintype.card {i : Fin n // i ∉ T} = n := by
+    simpa [Fintype.card_sum] using Fintype.card_congr (Equiv.sumCompl (· ∈ T))
+  have hsumS : Fintype.card {i : Fin n // i ∈ S} + Fintype.card {i : Fin n // i ∉ S} = n := by
+    simpa [Fintype.card_sum] using Fintype.card_congr (Equiv.sumCompl (· ∈ S))
+  have hcard2 : Fintype.card {i : Fin n // i ∉ T} = Fintype.card {i : Fin n // i ∉ S} := by
     omega
-  let eT : {i : Fin n // i ∈ Sx} ≃ {i : Fin n // i ∈ Sy} := Fintype.equivOfCardEq hcardT
-  let eF : {i : Fin n // i ∉ Sx} ≃ {i : Fin n // i ∉ Sy} := Fintype.equivOfCardEq hcardF
+  let e1 : {i : Fin n // i ∈ T} ≃ {i : Fin n // i ∈ S} := Fintype.equivOfCardEq hcard1
+  let e2 : {i : Fin n // i ∉ T} ≃ {i : Fin n // i ∉ S} := Fintype.equivOfCardEq hcard2
   let σ : Equiv.Perm (Fin n) :=
-    { toFun := fun i => if h : i ∈ Sx then (eT ⟨i, h⟩).1 else (eF ⟨i, h⟩).1
-      invFun := fun j => if h : j ∈ Sy then (eT.symm ⟨j, h⟩).1 else (eF.symm ⟨j, h⟩).1
-      left_inv := fun i => by
-        by_cases h : i ∈ Sx
-        · simp only [h, ↓reduceDIte, (eT ⟨i, h⟩).2, Subtype.coe_eta, Equiv.symm_apply_apply]
-        · simp only [h, ↓reduceDIte, (eF ⟨i, h⟩).2, Subtype.coe_eta, Equiv.symm_apply_apply]
-      right_inv := fun j => by
-        by_cases h : j ∈ Sy
-        · simp only [h, ↓reduceDIte, (eT.symm ⟨j, h⟩).2, Subtype.coe_eta, Equiv.apply_symm_apply]
-        · simp only [h, ↓reduceDIte, (eF.symm ⟨j, h⟩).2, Subtype.coe_eta, Equiv.apply_symm_apply] }
-  have hcomp : y ∘ σ = x := by
-    funext i
-    by_cases h : i ∈ Sx
-    · have hy : y (σ i) = true := by
-        have hm : σ i ∈ Sy := by
-          change (if h : i ∈ Sx then (eT ⟨i, h⟩).1 else (eF ⟨i, h⟩).1) ∈ Sy
-          rw [dif_pos h]; exact (eT ⟨i, h⟩).2
-        exact (Finset.mem_filter.mp hm).2
-      have hx : x i = true := (Finset.mem_filter.mp h).2
-      simp [hy, hx]
-    · have hy : y (σ i) = false := by
-        have hm : σ i ∉ Sy := by
-          change (if h : i ∈ Sx then (eT ⟨i, h⟩).1 else (eF ⟨i, h⟩).1) ∉ Sy
-          rw [dif_neg h]; exact (eF ⟨i, h⟩).2
-        cases hyb : y (σ i)
-        · rfl
-        · exfalso; exact hm (by simp [Sy, hyb])
-      have hx : x i = false := by
-        cases hxb : x i
-        · rfl
-        · exfalso; exact h (by simp [Sx, hxb])
-      simp [hy, hx]
-  rw [← hcomp, hc σ y]
+    (Equiv.sumCompl (· ∈ T)).symm.trans ((Equiv.sumCongr e1 e2).trans (Equiv.sumCompl (· ∈ S)))
+  refine ⟨σ, ?_⟩
+  funext i
+  by_cases hi : i ∈ T
+  · have hσ : σ i = (e1 ⟨i, hi⟩).1 := by
+      simp [σ, Equiv.sumCompl_symm_apply_of_pos hi]
+    have hmemS : σ i ∈ S := hσ ▸ (e1 ⟨i, hi⟩).2
+    have hx : x (σ i) = true := (Finset.mem_filter.mp hmemS).2
+    have hlt : i.val < wt x := (Finset.mem_filter.mp hi).2
+    simp [Function.comp, canon, hx, hlt]
+  · have hσ : σ i = (e2 ⟨i, hi⟩).1 := by
+      simp [σ, Equiv.sumCompl_symm_apply_of_neg hi]
+    have hnotmemS : σ i ∉ S := hσ ▸ (e2 ⟨i, hi⟩).2
+    have hxne : x (σ i) ≠ true := fun h => hnotmemS (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)
+    have hxf : x (σ i) = false := by
+      cases h : x (σ i)
+      · rfl
+      · exact (hxne h).elim
+    have hnotlt : ¬ i.val < wt x := fun h => hi (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)
+    simp [Function.comp, canon, hxf, hnotlt]
 
-private lemma exists_dickeFun_of_isSymmetric {n : ℕ} {c : (Fin n → Bool) → ℂ}
-    (hc : IsSymmetric c) :
-    ∃ f : ℕ → ℂ, ∀ x : Fin n → Bool, c x = f (hw x) := by
-  let stdVec : ℕ → (Fin n → Bool) := fun k i => decide (i.1 < k)
-  have hstd_hw : ∀ k : ℕ, k ≤ n → hw (stdVec k) = k := by
-    intro k hk
-    unfold hw stdVec
-    have him : (Finset.univ.filter (fun i : Fin n => decide (i.1 < k) = true)).image Fin.val =
-        Finset.range k := by
-      ext m
-      simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and,
-        decide_eq_true_eq, Finset.mem_range]
-      constructor
-      · rintro ⟨i, hi, rfl⟩; exact hi
-      · intro hm; exact ⟨⟨m, by omega⟩, hm, rfl⟩
-    rw [← Finset.card_image_of_injective _ Fin.val_injective, him, Finset.card_range]
-  refine ⟨fun k => c (stdVec k), fun x => ?_⟩
-  exact eq_of_isSymmetric_of_hw_eq hc (hstd_hw (hw x) (hw_le x)).symm
-
-private lemma innerProd_hw {n : ℕ} (U V : ℕ → ℂ) :
-    innerProd (fun x : Fin n → Bool => U (hw x))
-              (fun x : Fin n → Bool => V (hw x)) =
-      ∑ k ∈ Finset.range (n + 1), (n.choose k : ℂ) * (star (U k) * V k) := by
-  unfold innerProd hw
-  let f : ℕ → ℂ := fun k => star (U k) * V k
-  let e : (Fin n → Bool) ≃ Finset (Fin n) :=
-    { toFun := fun x => Finset.univ.filter (fun i => x i = true)
-      invFun := fun s i => decide (i ∈ s)
-      left_inv := fun x => by
-        funext i
-        by_cases h : x i = true <;> simp [h]
-      right_inv := fun s => by
+private lemma card_wt_eq {n k : ℕ} :
+    (Finset.univ.filter (fun x : Fin n → Bool => wt x = k)).card = n.choose k := by
+  have hbij :
+      (Finset.univ.filter (fun x : Fin n → Bool => wt x = k)).card =
+        ((Finset.univ : Finset (Fin n)).powersetCard k).card := by
+    refine Finset.card_bij
+      (fun (x : Fin n → Bool) _ => Finset.univ.filter (fun i : Fin n => x i = true)) ?_ ?_ ?_
+    · intro x hx
+      exact Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, (Finset.mem_filter.mp hx).2⟩
+    · intro x₁ _ x₂ _ hEq
+      funext i
+      have hiff : x₁ i = true ↔ x₂ i = true := by
+        have hmem := Finset.ext_iff.mp hEq i
+        simpa using hmem
+      cases h1 : x₁ i <;> cases h2 : x₂ i <;> simp_all
+    · intro S hS
+      obtain ⟨_, hScard⟩ := Finset.mem_powersetCard.mp hS
+      let x : Fin n → Bool := fun i => decide (i ∈ S)
+      have hfilt : Finset.univ.filter (fun i : Fin n => x i = true) = S := by
         ext i
-        simp }
-  have h1 : (∑ x : Fin n → Bool, f (Finset.univ.filter (fun i : Fin n => x i = true)).card) =
-      ∑ s : Finset (Fin n), f s.card :=
-    Fintype.sum_equiv e _ _ (fun _ => rfl)
-  change (∑ x : Fin n → Bool, f (Finset.univ.filter (fun i : Fin n => x i = true)).card) = _
-  rw [h1]
-  have hpart : (Finset.univ : Finset (Finset (Fin n))) =
-      (Finset.range (n + 1)).biUnion
-        (fun k => Finset.powersetCard k (Finset.univ : Finset (Fin n))) := by
-    ext s
-    simp only [Finset.mem_univ, Finset.mem_biUnion, Finset.mem_range,
-      Finset.mem_powersetCard, Finset.subset_univ, true_and, true_iff]
-    exact ⟨s.card, Nat.lt_succ_of_le (by simpa using Finset.card_le_univ s), rfl⟩
-  have hdisj : Set.PairwiseDisjoint
-      (Finset.range (n + 1) : Set ℕ)
-      (fun k => Finset.powersetCard k (Finset.univ : Finset (Fin n))) := by
-    intro k₁ _ k₂ _ hne
-    dsimp only [Function.onFun]
-    rw [Finset.disjoint_left]
-    intro s hs₁ hs₂
-    rw [Finset.mem_powersetCard] at hs₁ hs₂
-    exact hne (hs₁.2.symm.trans hs₂.2)
-  conv_lhs => rw [hpart]
-  rw [Finset.sum_biUnion hdisj]
-  refine Finset.sum_congr rfl (fun k _ => ?_)
-  have hconst : ∑ s ∈ Finset.powersetCard k (Finset.univ : Finset (Fin n)), f s.card =
-      ∑ _s ∈ Finset.powersetCard k (Finset.univ : Finset (Fin n)), f k := by
-    refine Finset.sum_congr rfl (fun s hs => ?_)
-    rw [(Finset.mem_powersetCard.mp hs).2]
-  rw [hconst, Finset.sum_const, Finset.card_powersetCard, Finset.card_univ,
-    Fintype.card_fin, nsmul_eq_mul]
+        simp [x]
+      refine ⟨x, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, hfilt⟩
+      simpa [wt, hfilt] using hScard
+  rw [hbij, Finset.card_powersetCard, Finset.card_univ, Fintype.card_fin]
 
-lemma h1_of_admissible {n : ℕ} (hadm : Admissible n) :
-    ∃ U : Fin 2 → ℕ → ℂ,
-      (∀ a b : Fin 2,
-        (∑ k ∈ Finset.range (n + 1), (n.choose k : ℂ) * (star (U a k) * U b k)) =
-          if a = b then 1 else 0) ∧
-      (∀ P : Fin n → Pauli, pauliWeight P ≤ 6 →
-        ∃ lam : ℂ, ∀ a b : Fin 2,
-          innerProd
-            (fun x => U a (Finset.univ.filter (fun i : Fin n => x i = true)).card)
-            (applyPauli P (fun x => U b (Finset.univ.filter (fun i : Fin n => x i = true)).card)) =
-              if a = b then lam else 0) := by
-  rcases hadm with ⟨c, horth, hsym, hkl⟩
-  obtain ⟨U₀, hU₀⟩ := exists_dickeFun_of_isSymmetric (hsym 0)
-  obtain ⟨U₁, hU₁⟩ := exists_dickeFun_of_isSymmetric (hsym 1)
-  let U : Fin 2 → ℕ → ℂ := fun a => if a = 0 then U₀ else U₁
-  have hceq : ∀ a : Fin 2, c a = fun x => U a (hw x) := by
+private theorem general_proof (n : ℕ) :
+    Admissible n →
+      ∃ U : Fin 2 → ℕ → ℂ,
+        (∀ a b : Fin 2,
+          (∑ k ∈ Finset.range (n + 1), (n.choose k : ℂ) * (star (U a k) * U b k)) =
+            if a = b then 1 else 0) ∧
+        (∀ P : Fin n → Pauli, pauliWeight P ≤ 6 →
+          ∃ lam : ℂ, ∀ a b : Fin 2,
+            innerProd
+              (fun x => U a (Finset.univ.filter (fun i : Fin n => x i = true)).card)
+              (applyPauli P (fun x => U b (Finset.univ.filter (fun i : Fin n => x i = true)).card)) =
+                if a = b then lam else 0) := by
+  rintro ⟨c, horth, hsym, hkl⟩
+  let U : Fin 2 → ℕ → ℂ := fun a k => c a (canon k)
+  have hc_eq : ∀ a : Fin 2, c a = fun x : Fin n → Bool => U a (wt x) := by
     intro a
     funext x
-    fin_cases a
-    · simpa [U] using hU₀ x
-    · simpa [U] using hU₁ x
+    obtain ⟨σ, hσ⟩ := exists_perm_comp_eq_canon x
+    calc
+      c a x = c a (x ∘ σ) := (hsym a σ x).symm
+      _ = c a (canon (wt x)) := congrArg (c a) hσ
+      _ = U a (wt x) := rfl
   refine ⟨U, ?_, ?_⟩
   · intro a b
-    rw [← innerProd_hw (U a) (U b), ← hceq a, ← hceq b]
-    exact horth a b
-  · intro P hwt
-    rcases hkl P hwt with ⟨lam, hlam⟩
+    have h0 : (∑ x : Fin n → Bool, star (U a (wt x)) * U b (wt x)) = if a = b then 1 else 0 := by
+      have h := horth a b
+      rw [innerProd, hc_eq a, hc_eq b] at h
+      exact h
+    have hfib :
+        (∑ k ∈ Finset.range (n + 1),
+            ∑ x ∈ Finset.univ.filter (fun x : Fin n → Bool => wt x = k),
+              star (U a (wt x)) * U b (wt x)) =
+          ∑ x : Fin n → Bool, star (U a (wt x)) * U b (wt x) := by
+      refine Finset.sum_fiberwise_of_maps_to (fun x _ => ?_) _
+      exact Finset.mem_range.mpr (Nat.lt_succ_of_le (wt_le x))
+    rw [← h0, ← hfib]
+    refine Finset.sum_congr rfl fun k _ => ?_
+    have hinner :
+        (∑ x ∈ Finset.univ.filter (fun x : Fin n → Bool => wt x = k),
+            star (U a (wt x)) * U b (wt x)) =
+          ∑ _x ∈ Finset.univ.filter (fun x : Fin n → Bool => wt x = k),
+            star (U a k) * U b k := by
+      refine Finset.sum_congr rfl fun x hx => ?_
+      rw [(Finset.mem_filter.mp hx).2]
+    rw [hinner, Finset.sum_const, nsmul_eq_mul, card_wt_eq]
+  · intro P hP
+    obtain ⟨lam, hlam⟩ := hkl P hP
     refine ⟨lam, fun a b => ?_⟩
-    change innerProd (fun x => U a (hw x)) (applyPauli P (fun x => U b (hw x))) = _
-    rw [← hceq a, ← hceq b]
-    exact hlam a b
+    have h := hlam a b
+    rw [hc_eq a, hc_eq b] at h
+    exact h
 
-end DickeH1
+theorem main_proof : OMA.R_minimum_symmetric_qubit_code_three_errors_R1_H2_R1_H2_R1.H1 :=
+  general_proof 33
+
+end MinimumSymmetricQubitCodeThreeErrorsR1H2R1H2R1H1
 
 theorem OMA.solution : OMA.R_minimum_symmetric_qubit_code_three_errors_R1_H2_R1_H2_R1.H1 :=
-  fun hadm => DickeH1.h1_of_admissible hadm
+  MinimumSymmetricQubitCodeThreeErrorsR1H2R1H2R1H1.main_proof

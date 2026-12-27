@@ -1,32 +1,8 @@
 import OMAReductions.R_oeis_a333398_R1_H2_R1
+import Mathlib
 
--- Step oeis-a333398.R1.H2.R1.H1: hypothesis H1 of reduction oeis-a333398.R1.H2.R1
--- H1: if y never occurs among a (n + 1) and every n ∈ S offers y as a legal greedy
--- candidate whose cheaper legal competitors all land in T, then S.card ≤ T.card.
--- Proof: since y is never taken, every n ∈ S must take some cheaper legal candidate
--- into T, so the injective map n ↦ a (n + 1) embeds S into T.
-
-namespace OMA.P_oeis_a333398_R1_H2_R1_H1
-
+section
 open OMA.S_oeis_a333398
-
-private def listBound : List ℤ → ℕ
-  | [] => 0
-  | x :: xs => max x.natAbs (listBound xs)
-
-private lemma le_listBound {L : List ℤ} {x : ℤ} (hx : x ∈ L) : x.natAbs ≤ listBound L := by
-  induction L with
-  | nil => simp at hx
-  | cons y ys ih =>
-    simp only [listBound]
-    rcases List.mem_cons.mp hx with rfl | h
-    · exact le_max_left _ _
-    · exact (ih h).trans (le_max_right _ _)
-
-private lemma e_two_mul {m : ℕ} (hm : 0 < m) : e (2 * m) = (m : ℤ) := by
-  unfold e
-  rw [if_neg (by omega), if_neg (by omega)]
-  omega
 
 private lemma terms_length (n : ℕ) : (terms n).length = n := by
   induction n with
@@ -34,111 +10,73 @@ private lemma terms_length (n : ℕ) : (terms n).length = n := by
   | succ n ih => simp [terms, ih]
 
 private lemma a400_succ (n : ℕ) : a400 (n + 1) = nextTerm (terms n) := by
-  unfold a400
-  rw [Nat.add_sub_cancel, terms, List.getD_append_right _ _ _ _ (by rw [terms_length])]
-  rw [terms_length, Nat.sub_self]
-  rfl
+  have hlen : (terms n).length = n := terms_length n
+  simp [a400, terms, List.getD_eq_getElem?_getD, hlen]
 
-private lemma a_eq_sum (n : ℕ) : a n = (terms n).sum := by
+private lemma terms_sum (n : ℕ) : (terms n).sum = a n := by
   induction n with
-  | zero => simp [a, terms]
+  | zero => simp [terms, a]
   | succ n ih =>
-    rw [a, Finset.sum_range_succ, ← a, ih, a400_succ, terms, List.sum_append, List.sum_singleton]
+    simp [terms, ih, a, Finset.sum_range_succ, a400_succ]
 
-lemma a_succ_eq (n : ℕ) : a (n + 1) = a n + nextTerm (terms n) := by
-  rw [a, Finset.sum_range_succ, ← a, a400_succ]
+private lemma terms_take (m n : ℕ) (h : m ≤ n) : (terms n).take m = terms m := by
+  induction n with
+  | zero =>
+    have hm : m = 0 := Nat.eq_zero_of_le_zero h
+    subst hm
+    rfl
+  | succ n ih =>
+    rcases eq_or_lt_of_le h with rfl | hlt
+    · exact List.take_of_length_le (by rw [terms_length])
+    · have hle : m ≤ n := Nat.lt_succ_iff.mp hlt
+      rw [terms, List.take_append_of_le_length (by rw [terms_length]; exact hle)]
+      exact ih hle
 
-private lemma terms_take {i n : ℕ} (h : i ≤ n) : (terms n).take i = terms i := by
-  induction n, h using Nat.le_induction with
-  | base =>
-    simpa only [terms_length] using (List.take_length : (terms i).take (terms i).length = terms i)
-  | succ m hm ih =>
-    rw [terms, List.take_append_of_le_length (by rw [terms_length]; exact hm), ih]
-
-lemma mem_psums_terms {n : ℕ} {z : ℤ} :
-    z ∈ psums (terms n) ↔ ∃ i < n, a (i + 1) = z := by
-  unfold psums
-  rw [terms_length, List.mem_map]
-  constructor
-  · rintro ⟨i, hi, rfl⟩
-    have hi' : i < n := List.mem_range.mp hi
-    exact ⟨i, hi', by rw [terms_take (Nat.succ_le_of_lt hi'), a_eq_sum]⟩
-  · rintro ⟨i, hi, rfl⟩
-    exact ⟨i, List.mem_range.mpr hi, by rw [terms_take (Nat.succ_le_of_lt hi), a_eq_sum]⟩
-
-private lemma exists_admissible (L : List ℤ) :
-    ∃ k : ℕ, e k ∉ L ∧ L.sum + e k ∉ psums L := by
-  let M : ℕ := max (listBound L) (listBound (psums L) + L.sum.natAbs) + 1
-  refine ⟨2 * M, ?_, ?_⟩
-  · rw [e_two_mul (Nat.succ_pos _)]
-    intro hmem
-    have hb : M ≤ listBound L := by
-      simpa only [Int.natAbs_natCast] using le_listBound hmem
-    have hM : listBound L + 1 ≤ M := Nat.succ_le_succ (le_max_left _ _)
-    omega
-  · rw [e_two_mul (Nat.succ_pos _)]
-    intro hmem
-    have hb : (L.sum + (M : ℤ)).natAbs ≤ listBound (psums L) := le_listBound hmem
-    have h1 : L.sum + (M : ℤ) ≤ ((L.sum + (M : ℤ)).natAbs : ℤ) := Int.le_natAbs
-    have h2 : -(L.sum.natAbs : ℤ) ≤ L.sum := by omega
-    have hM : listBound (psums L) + L.sum.natAbs + 1 ≤ M :=
-      Nat.succ_le_succ (le_max_right _ _)
-    omega
-
-lemma nextTerm_spec (n : ℕ) :
-    ∃ r : ℕ, nextTerm (terms n) = e r ∧ e r ∉ terms n ∧ a n + e r ∉ psums (terms n) ∧
-      ∀ k : ℕ, e k ∉ terms n → a n + e k ∉ psums (terms n) → r ≤ k := by
-  let P : Set ℕ := {k : ℕ | e k ∉ terms n ∧ (terms n).sum + e k ∉ psums (terms n)}
-  have hP : P.Nonempty := exists_admissible (terms n)
-  let r : ℕ := sInf P
-  have hr : r ∈ P := Nat.sInf_mem hP
-  refine ⟨r, rfl, hr.1, ?_, ?_⟩
-  · rw [a_eq_sum]
-    exact hr.2
-  · intro k hk1 hk2
-    refine Nat.sInf_le ⟨hk1, ?_⟩
-    rwa [← a_eq_sum]
-
-lemma a_succ_injective : Function.Injective (fun n : ℕ => a (n + 1)) := by
-  have hne : ∀ {i j : ℕ}, i < j → a (i + 1) ≠ a (j + 1) := by
-    intro i j hij heq
-    obtain ⟨r, hr_eq, _, hr_new, _⟩ := nextTerm_spec j
-    have hmem : a (i + 1) ∈ psums (terms j) := mem_psums_terms.mpr ⟨i, hij, rfl⟩
-    rw [heq, a_succ_eq, hr_eq] at hmem
-    exact hr_new hmem
-  intro i j heq
-  rcases lt_trichotomy i j with h | h | h
-  · exact (hne h heq).elim
-  · exact h
-  · exact (hne h heq.symm).elim
-
-end OMA.P_oeis_a333398_R1_H2_R1_H1
+private lemma mem_psums_terms (n : ℕ) (z : ℤ) :
+    z ∈ psums (terms n) ↔ ∃ m < n, a (m + 1) = z := by
+  simp only [psums, List.mem_map, List.mem_range, terms_length]
+  refine ⟨fun ⟨m, hm, h⟩ => ⟨m, hm, ?_⟩, fun ⟨m, hm, h⟩ => ⟨m, hm, ?_⟩⟩
+  · rwa [terms_take (m + 1) n hm, terms_sum] at h
+  · rwa [terms_take (m + 1) n hm, terms_sum]
 
 theorem OMA.solution : OMA.R_oeis_a333398_R1_H2_R1.H1 := by
   intro y T S _hyT hmiss hS
-  have hmaps : ∀ n ∈ S, OMA.S_oeis_a333398.a (n + 1) ∈ T := by
+  have hstep : ∀ n ∈ S, a (n + 1) ∈ T ∧ a (n + 1) ∉ psums (terms n) := by
     intro n hn
-    obtain ⟨j, hj_eq, hj_fresh, hj_min⟩ := hS n hn
-    obtain ⟨r, hr_eq, hr_fresh, hr_new, hr_le⟩ :=
-      OMA.P_oeis_a333398_R1_H2_R1_H1.nextTerm_spec n
-    have hy_new : OMA.S_oeis_a333398.a n + OMA.S_oeis_a333398.e j ∉
-        OMA.S_oeis_a333398.psums (OMA.S_oeis_a333398.terms n) := by
-      intro hmem
-      obtain ⟨i, _, hi⟩ := OMA.P_oeis_a333398_R1_H2_R1_H1.mem_psums_terms.mp hmem
-      exact hmiss i (hi.trans hj_eq)
-    have hrj_le : r ≤ j := hr_le j hj_fresh hy_new
-    have hrj_ne : r ≠ j := by
-      intro heq
+    obtain ⟨j, hj_eq, hj_fresh, hj_lt⟩ := hS n hn
+    let K : Set ℕ := {k : ℕ | e k ∉ terms n ∧ (terms n).sum + e k ∉ psums (terms n)}
+    have hjK : j ∈ K := by
+      refine ⟨hj_fresh, ?_⟩
+      rw [terms_sum, hj_eq, mem_psums_terms]
+      rintro ⟨m, _, hm⟩
+      exact hmiss m hm
+    set r := sInf K
+    have hrK : r ∈ K := Nat.sInf_mem ⟨j, hjK⟩
+    have ha_next : a (n + 1) = a n + e r := by
+      rw [a, Finset.sum_range_succ, a400_succ, nextTerm]
+      rfl
+    have hr_le : r ≤ j := Nat.sInf_le hjK
+    have hr_ne : r ≠ j := by
+      intro h
       apply hmiss n
-      rw [OMA.P_oeis_a333398_R1_H2_R1_H1.a_succ_eq, hr_eq, heq, hj_eq]
-    have hrj_lt : r < j := lt_of_le_of_ne hrj_le hrj_ne
-    rw [OMA.P_oeis_a333398_R1_H2_R1_H1.a_succ_eq, hr_eq]
-    exact hj_min r hrj_lt hr_fresh hr_new
-  have hsub : S.image (fun n => OMA.S_oeis_a333398.a (n + 1)) ⊆ T := by
-    intro z hz
-    rcases Finset.mem_image.mp hz with ⟨n, hn, rfl⟩
-    exact hmaps n hn
-  calc
-    S.card = (S.image (fun n => OMA.S_oeis_a333398.a (n + 1))).card :=
-      (Finset.card_image_of_injective S OMA.P_oeis_a333398_R1_H2_R1_H1.a_succ_injective).symm
-    _ ≤ T.card := Finset.card_le_card hsub
+      rw [ha_next, h, hj_eq]
+    have hr_lt : r < j := lt_of_le_of_ne hr_le hr_ne
+    have hr_new : a n + e r ∉ psums (terms n) := by
+      simpa only [terms_sum] using hrK.2
+    refine ⟨?_, ?_⟩
+    · rw [ha_next]
+      exact hj_lt r hr_lt hrK.1 hr_new
+    · rw [ha_next]
+      exact hr_new
+  refine Finset.card_le_card_of_injOn (fun n => a (n + 1)) ?_ ?_
+  · intro n hn
+    exact (hstep n hn).1
+  · intro n₁ hn₁ n₂ hn₂ heq
+    rcases lt_trichotomy n₁ n₂ with hlt | rfl | hgt
+    · exfalso
+      exact (hstep n₂ hn₂).2 ((mem_psums_terms n₂ (a (n₂ + 1))).mpr ⟨n₁, hlt, heq⟩)
+    · rfl
+    · exfalso
+      exact (hstep n₁ hn₁).2 ((mem_psums_terms n₁ (a (n₁ + 1))).mpr ⟨n₂, hgt, heq.symm⟩)
+
+end
