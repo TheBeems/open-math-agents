@@ -1,94 +1,84 @@
 import FormalConjectures.OEIS.«217703»
 
 /-!
-An integer interval certificate for Mishra and Senthilkumar's counterexample at 81935.
-Dividing the recurrence by a factorial square keeps the computed numbers small.
-The bounds enclose the scaled normalized term and its weighted first difference,
-rounding each integer division outwards.
+Sun's sign conjecture, with the counterexample of Ansh Mishra and Aryan
+Senthilkumar. We use the factorial square normalization from @Deldor14's
+interval proof. Rounding one pair of integers at each step suffices because
+the two errors admit uniform linear and quadratic bounds.
+
+Write X(t) = scale * a(t) / (t!)² and Y(t) = t² * (X(t) - X(t-1)).
+The recurrence gives Y(t+1) = Y(t) - X(t) and
+X(t+1) = X(t) + Y(t+1)/(t+1)². If the respective errors are at most
+2t and t², the new Y error is at most t² + 2t < (t+1)². Division by
+(t+1)² and rounding down therefore add at most two to the X error.
 -/
 
 open OeisA217703
 
-private structure Bounds where
-  lo : ℤ
-  hi : ℤ
-  dlo : ℤ
-  dhi : ℤ
+private def scale : ℤ := 10^15
 
-private def scale : ℤ := 10^18
-
-private def step (n : ℕ) (b : Bounds) : Bounds :=
-  let dl := b.dlo - b.hi
-  let dh := b.dhi - b.lo
-  let m := (n + 2 : ℤ)^2
-  ⟨b.lo + dl / m, b.hi - (-dh) / m, dl, dh⟩
-
-private def bounds : ℕ → Bounds
-  | 0 => ⟨0, 0, -scale, -scale⟩
-  | n + 1 => step n (bounds n)
-
-private def factSq (n : ℕ) : ℤ := (n.factorial : ℤ)^2
-private def scaledTerm (n : ℕ) := scale * a (n + 1)
-private def scaledDiff (n : ℕ) := (n + 1 : ℤ)^2 * (scaledTerm n - (n + 1 : ℤ)^2 * (scale * a n))
-
-private lemma stepA (n : ℕ) : scaledTerm (n + 1) = (n + 2 : ℤ)^2 * scaledTerm n + (scaledDiff n - scaledTerm n) := by
-  unfold scaledTerm scaledDiff scaledTerm
-  rw [a]
-  ring
-
-private lemma stepD (n : ℕ) : scaledDiff (n + 1) = (n + 2 : ℤ)^2 * (scaledDiff n - scaledTerm n) := by
-  conv_lhs => unfold scaledDiff
-  rw [stepA]
-  simp only [scaledTerm, Nat.cast_add_one]
-  ring
-
-private lemma stepF (n : ℕ) : factSq (n + 2) = (n + 2 : ℤ)^2 * factSq (n + 1) := by
-  unfold factSq
-  rw [Nat.factorial_succ (n + 1)]
-  push_cast
-  ring
-
-private lemma enclosure (n : ℕ) :
-    let b := bounds n
-    let F := factSq (n + 1)
-    b.lo * F ≤ scaledTerm n ∧ scaledTerm n ≤ b.hi * F ∧ b.dlo * F ≤ scaledDiff n ∧ scaledDiff n ≤ b.dhi * F := by
-  induction n with
-  | zero => norm_num [bounds, factSq, scaledTerm, scaledDiff, a_0, a_1, scale]
-  | succ n ih =>
-    let b := bounds n
-    let F := factSq (n + 1)
-    let M := (n + 2 : ℤ)^2
-    let dl := b.dlo - b.hi
-    let dh := b.dhi - b.lo
-    obtain ⟨hlo, hhi, hdlo, hdhi⟩ := ih
-    have hF : 0 ≤ F := sq_nonneg _
-    have hM' : 0 < M := by dsimp [M]; positivity
-    have hM := hM'.le
-    have lower : dl * F ≤ scaledDiff n - scaledTerm n := by dsimp [dl]; nlinarith only [hdlo, hhi]
-    have upper : scaledDiff n - scaledTerm n ≤ dh * F := by dsimp [dh]; nlinarith only [hdhi, hlo]
-    have roundLo := mul_le_mul_of_nonneg_right (Int.ediv_mul_le dl hM'.ne') hF
-    have roundHi := mul_le_mul_of_nonneg_right (Int.ediv_mul_le (-dh) hM'.ne') hF
-    change (b.lo + dl / M) * factSq (n + 2) ≤ scaledTerm (n + 1) ∧
-      scaledTerm (n + 1) ≤ (b.hi - (-dh) / M) * factSq (n + 2) ∧
-      dl * factSq (n + 2) ≤ scaledDiff (n + 1) ∧ scaledDiff (n + 1) ≤ dh * factSq (n + 2)
-    rw [stepA, stepD, stepF]
-    change (b.lo + dl / M) * (M * F) ≤ M * scaledTerm n + (scaledDiff n - scaledTerm n) ∧
-      M * scaledTerm n + (scaledDiff n - scaledTerm n) ≤ (b.hi - (-dh) / M) * (M * F) ∧
-      dl * (M * F) ≤ M * (scaledDiff n - scaledTerm n) ∧ M * (scaledDiff n - scaledTerm n) ≤ dh * (M * F)
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · nlinarith only [roundLo, lower, mul_le_mul_of_nonneg_left hlo hM]
-    · nlinarith only [roundHi, upper, mul_le_mul_of_nonneg_left hhi hM]
-    · simpa only [mul_left_comm dl M F] using mul_le_mul_of_nonneg_left lower hM
-    · simpa only [mul_left_comm dh M F] using mul_le_mul_of_nonneg_left upper hM
+private def path : ℕ → ℤ × ℤ
+  | 0 => (0, -scale)
+  | n + 1 =>
+    let v := path n
+    let d := v.2 - v.1
+    (v.1 + d / (n + 2 : ℤ)^2, d)
 
 set_option maxRecDepth 250000 in
 set_option maxHeartbeats 0 in
-private lemma endpoint : 0 < (bounds 81934).lo := by
-  decide +kernel
+private lemma endpoint : 2 * 81935 < (path 81934).1 := by decide +kernel
+
+private def A (n : ℕ) := scale * a n
+
+/-- q is ((n + 1)!)². We only need positivity and the step q ↦ (n + 2)² q. -/
+private theorem errors (n : ℕ) :
+    let v := path n
+    let t := (n : ℤ) + 1
+    ∃ q : ℤ, 0 < q ∧ |v.1 * q - A (n + 1)| ≤ 2 * t * q ∧
+      |v.2 * q - t^2 * (A (n + 1) - t^2 * A n)| ≤ t^2 * q := by
+  induction n with
+  | zero => exact ⟨1, by norm_num [path, A, a, scale]⟩
+  | succ n ih =>
+    obtain ⟨q, hq, x, y⟩ := ih
+    let M := (n + 2 : ℤ)^2
+    let d := (path n).2 - (path n).1
+    have hm : 0 < M := by unfold M; positivity
+    have h : |d * q - (A (n + 2) - M * A (n + 1))| ≤ M * q := by
+      have e := (abs_sub _ _).trans (add_le_add y x)
+      unfold A at e ⊢
+      rw [a]
+      dsimp [d, M]
+      convert! e.trans (show _ ≤ (↑n + 2 : ℤ)^2 * q by nlinarith) using 1
+      congr 1
+      ring1
+    have mulError {a b : ℤ} (u : |a| ≤ b) : |M * a| ≤ M * b := by
+      rw [abs_mul, abs_of_pos hm]
+      exact mul_le_mul_of_nonneg_left u hm.le
+    refine ⟨M * q, mul_pos hm hq, ?_, ?_⟩
+    · change |((path n).1 + d / M) * (M * q) - A (n + 2)| ≤ 2 * (↑(n + 1) + 1 : ℤ) * (M * q)
+      rw [Nat.cast_add_one]
+      have e := (abs_sub _ _).trans (add_le_add h
+        (show |d % M * q| ≤ M * q by
+          rw [abs_of_nonneg (mul_nonneg (Int.emod_nonneg d hm.ne') hq.le)]
+          exact mul_le_mul_of_nonneg_right (Int.emod_lt_of_pos d hm).le hq.le))
+      have f := (abs_add_le _ _).trans (add_le_add (mulError x) e)
+      rw [Int.emod_def] at f
+      convert! f using 1
+      · congr 1
+        ring1
+      · ring
+    · rw [Nat.cast_add_one, add_assoc, one_add_one_eq_two]
+      have e := mulError h
+      change |d * (M * q) - M * (A (n + 2) - M * A (n + 1))| ≤ M * (M * q)
+      convert! e using 1
+      congr 1
+      ring1
 
 theorem OMA.solution : type_of% @OeisA217703.conjecture_2 := by
   intro h
-  have posF : 0 < factSq 81935 := pow_pos (by exact_mod_cast Nat.factorial_pos 81935) _
-  have positive := (mul_pos endpoint posF).trans_le (enclosure 81934).1
-  have neg := (h 81935).2 (Or.inr (by decide))
-  exact (not_lt_of_ge positive.le) (mul_neg_of_pos_of_neg (by norm_num [scale]) neg)
+  obtain ⟨q, hq, x, _⟩ := errors 81934
+  have neg := mul_neg_of_pos_of_neg (show 0 < scale by norm_num [scale])
+    ((h 81935).2 (Or.inr (by decide)))
+  have u := (abs_le.mp x).2
+  change _ - scale * a 81935 ≤ 2 * 81935 * q at u
+  linarith [mul_lt_mul_of_pos_right endpoint hq]
