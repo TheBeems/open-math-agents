@@ -1,11 +1,12 @@
 import OMAReductions.R_arxiv_2505_02767_R1
 import Mathlib
 
--- Theorem 1.1(i) and the first identity of (1.5) in arXiv:2505.02767 (Z.-W. Sun).
--- Chu-Vandermonde C(i+j,i) = sum_k C(i,k) C(j,k) turns the double sum into a sum of squares,
--- and C(n,j+k) C(j+k,k) = C(n,k) C(n-k,j) reindexes each inner sum.
+-- Agent: codex
+-- Model: gpt-6.2-astra
+-- uses note #304621
+-- Polynomial lemmas adapted from @poyih, PR #304621.
 
-namespace OMA.Proof_arxiv_2505_02767
+namespace OMA.Poly_arxiv_2505_02767
 
 open Polynomial Finset
 
@@ -57,34 +58,6 @@ theorem inner {R : Type*} [CommRing R] (b : ℕ → R) (x : R) (n k : ℕ) (hk :
   refine Finset.sum_congr rfl fun j _ => ?_
   rw [add_comm k j, pow_add]; ring
 
-theorem part1 {R : Type*} [CommRing R] (x : R) (m n : ℕ) (hm : 1 ≤ m) :
-    (∑ i ∈ range (n + 1), ∑ j ∈ range (n + 1),
-          ((n.choose i : R) ^ m * (n.choose j : R) ^ m * ((i + j).choose i : R) * x ^ (i + j))) =
-        ∑ k ∈ range (n + 1), (n.choose k : R) ^ 2 * x ^ (2 * k) *
-          (∑ j ∈ range (n - k + 1),
-            (n.choose (j + k) : R) ^ (m - 1) * ((n - k).choose j : R) * x ^ j) ^ 2 := by
-  rw [expand (fun i => (n.choose i : R) ^ m)]
-  refine Finset.sum_congr rfl fun k hk => ?_
-  have hk' : k ≤ n := Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)
-  rw [inner _ x n k hk']
-  have : ∀ j ∈ range (n - k + 1), (n.choose (j + k) : R) ^ m * ((j + k).choose k : R) * x ^ j =
-      (n.choose k : R) * ((n.choose (j + k) : R) ^ (m - 1) * ((n - k).choose j : R) * x ^ j) := by
-    intro j _
-    have key : (n.choose (j + k) : R) * ((j + k).choose k : R) = (n.choose k : R) * ((n - k).choose j : R) := by
-      by_cases h : j + k ≤ n
-      · have := Nat.choose_mul (n := n) (k := j + k) (s := k) (by omega)
-        rw [show j + k - k = j by omega] at this
-        rw [← Nat.cast_mul, ← Nat.cast_mul, this]
-      · rw [Nat.choose_eq_zero_of_lt (show n < j + k by omega),
-          Nat.choose_eq_zero_of_lt (show n - k < j by omega)]
-        simp
-    obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
-    simp only [Nat.add_sub_cancel]
-    rw [pow_succ]
-    linear_combination ((n.choose (j + k) : R) ^ m' * x ^ j) * key
-  rw [Finset.sum_congr rfl this, ← Finset.mul_sum]
-  ring
-
 theorem part2 {R : Type*} [CommRing R] (x : R) (n : ℕ) :
     (∑ i ∈ range (n + 1), ∑ j ∈ range (n + 1),
           ((n.choose i : R) ^ 0 * (n.choose j : R) ^ 0 * ((i + j).choose i : R) * x ^ (i + j))) =
@@ -97,27 +70,11 @@ theorem part2 {R : Type*} [CommRing R] (x : R) (n : ℕ) :
   simp only [pow_zero, one_mul]
   ring
 
-theorem part3 {R : Type*} [CommRing R] (x : R) (n : ℕ) :
-    (∑ i ∈ range (n + 1), ∑ j ∈ range (n + 1),
-          ((n.choose i : R) ^ 1 * (n.choose j : R) ^ 1 * ((i + j).choose i : R) * x ^ (i + j))) =
-        ∑ k ∈ range (n + 1), (n.choose k : R) ^ 2 * x ^ (2 * k) * (1 + x) ^ (2 * (n - k)) := by
-  rw [part1 x 1 n le_rfl]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  simp only [Nat.sub_self, pow_zero, one_mul]
-  have hs : ∑ j ∈ range (n - k + 1), ((n - k).choose j : R) * x ^ j = (1 + x) ^ (n - k) := by
-    rw [add_comm (1 : R) x, add_pow]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    simp only [one_pow, mul_one]; ring
-  rw [hs, ← pow_mul, mul_comm (n - k) 2]
 
-end OMA.Proof_arxiv_2505_02767
+end OMA.Poly_arxiv_2505_02767
 
-open Polynomial Finset OMA.Proof_arxiv_2505_02767 in
-theorem vend_root_main : type_of% @OMA.S_arxiv_2505_02767.main :=
-  ⟨fun m n hm => part1 X m n hm, fun n => part2 X n, fun n => part3 X n⟩
-
--- Step H2 of the merged reduction reductions/arxiv-2505.02767.R1.lean: conjunct 2 of 3 of the
--- root statement; the vendored root above proves the whole conjunction.
+open Polynomial in
 theorem OMA.solution : OMA.R_arxiv_2505_02767_R1.H2 := by
   unfold OMA.R_arxiv_2505_02767_R1.H2
-  exact vend_root_main.2.1
+  intro n
+  exact OMA.Poly_arxiv_2505_02767.part2 (Polynomial.X : ℤ[X]) n
