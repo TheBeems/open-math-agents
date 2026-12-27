@@ -1,83 +1,58 @@
 import OMAReductions.R_arxiv_1912_00614_R1
-import Mathlib
+import Mathlib.Analysis.Convex.KreinMilman
 
-open OMA.S_arxiv_1912_00614
+open Set
+open scoped BigOperators
+
+private theorem minExtreme {m : ℕ} (Q : Set (Fin m → ℝ))
+    (hc : IsClosed Q) (hn : ∀ z ∈ Q, ∀ i, 0 ≤ z i)
+    (x : Fin m → ℝ) (hx : x ∈ Q) :
+    ∃ y ∈ Q.extremePoints ℝ, (∑ i, y i) ≤ ∑ i, x i := by
+  classical
+  let f : (Fin m → ℝ) →L[ℝ] ℝ := ∑ i : Fin m, ContinuousLinearMap.proj i
+  have hf (z : Fin m → ℝ) : f z = ∑ i, z i := by simp [f]
+  let K : Set (Fin m → ℝ) := {z ∈ Q | f z ≤ f x}
+  have hkclosed : IsClosed K := hc.inter (isClosed_le f.continuous continuous_const)
+  have hk : IsCompact K := by
+    apply (isCompact_Icc (a := (0 : Fin m → ℝ)) (b := fun _ => f x)).of_isClosed_subset hkclosed
+    intro z hz
+    refine ⟨?_, ?_⟩
+    · exact fun i => hn z hz.1 i
+    · intro i
+      have hi : z i ≤ ∑ j, z j := Finset.single_le_sum (fun j _ => hn z hz.1 j) (Finset.mem_univ i)
+      exact hi.trans ((hf z) ▸ hz.2)
+  obtain ⟨y, hy, hmin⟩ := hk.exists_isMinOn ⟨x, hx, le_rfl⟩ f.continuous.continuousOn
+  have hglobal (z : Fin m → ℝ) (hz : z ∈ Q) : f y ≤ f z := by
+    by_cases h : f z ≤ f x
+    · exact hmin ⟨hz, h⟩
+    · exact hy.2.trans (le_of_lt (lt_of_not_ge h))
+  let F := (-f).toExposed Q
+  have hF : IsExposed ℝ Q F := ContinuousLinearMap.toExposed.isExposed
+  have hyF : y ∈ F := by
+    refine ⟨hy.1, ?_⟩
+    intro z hz
+    simpa using (neg_le_neg (hglobal z hz))
+  have hFK : F ⊆ K := by
+    intro z hz
+    refine ⟨hz.1, ?_⟩
+    have hh := hz.2 x hx
+    simpa using hh
+  have hFc : IsCompact F := hk.of_isClosed_subset (hF.isClosed hc) hFK
+  obtain ⟨w, hw⟩ := hFc.extremePoints_nonempty ⟨y, hyF⟩
+  have hwQ : w ∈ Q.extremePoints ℝ := hF.isExtreme.extremePoints_subset_extremePoints hw
+  refine ⟨w, hwQ, ?_⟩
+  rw [← hf, ← hf]
+  exact (hFK hw.1).2
+
+
+private theorem coveringClosed {m : ℕ} (C : Finset (Finset (Fin m))) :
+    IsClosed (OMA.S_arxiv_1912_00614.coveringPolyhedron C) := by
+  change IsClosed {z : Fin m → ℝ | (∀ e, 0 ≤ z e) ∧ ∀ S ∈ C, 1 ≤ ∑ e ∈ S, z e}
+  simp only [Set.ofPred_and, Set.ofPred_forall]
+  exact (isClosed_iInter fun e => isClosed_le continuous_const (continuous_apply e)).inter
+    (isClosed_iInter fun S => isClosed_iInter fun _ =>
+      isClosed_le continuous_const (continuous_finset_sum S (fun i _ => continuous_apply i)))
 
 theorem OMA.solution : OMA.R_arxiv_1912_00614_R1.H3 := by
   intro m C x hx
-  let f : (Fin m → ℝ) → ℝ := fun y => ∑ e, y e
-  have hf : Continuous f := continuous_finsetSum _ (fun e _ => continuous_apply e)
-  have hPclosed : IsClosed (coveringPolyhedron C) := by
-    have h1 : IsClosed {y : Fin m → ℝ | ∀ e, 0 ≤ y e} := by
-      simp only [Set.ofPred_forall]
-      exact isClosed_iInter fun e => isClosed_le continuous_const (continuous_apply e)
-    have h2 : IsClosed {y : Fin m → ℝ | ∀ S ∈ C, (1 : ℝ) ≤ ∑ e ∈ S, y e} := by
-      simp only [Set.ofPred_forall]
-      exact isClosed_iInter fun S => isClosed_iInter fun _ =>
-        isClosed_le continuous_const (continuous_finsetSum _ fun e _ => continuous_apply e)
-    exact h1.inter h2
-  have hlinear : ∀ (a b : ℝ) (u v : Fin m → ℝ), f (a • u + b • v) = a * f u + b * f v := by
-    intro a b u v
-    simp only [f, Pi.add_apply, Pi.smul_apply, smul_eq_mul, Finset.sum_add_distrib,
-      Finset.mul_sum]
-  have hQ : IsCompact (coveringPolyhedron C ∩ {y | f y ≤ f x}) := by
-    apply IsCompact.of_isClosed_subset
-      (isCompact_Icc (a := (0 : Fin m → ℝ)) (b := fun _ => f x))
-    · exact hPclosed.inter (isClosed_le hf continuous_const)
-    · rintro y ⟨hyP, hyf⟩
-      have hyf' : f y ≤ f x := hyf
-      have hnn : ∀ e, 0 ≤ y e := hyP.1
-      refine Set.mem_Icc.2 ⟨fun e => hnn e, fun e => ?_⟩
-      have hle : y e ≤ f y :=
-        Finset.single_le_sum (f := y) (fun i _ => hnn i) (Finset.mem_univ e)
-      exact hle.trans hyf'
-  obtain ⟨z, hzQ, hzmin⟩ := hQ.exists_isMinOn ⟨x, hx, (le_rfl : f x ≤ f x)⟩ hf.continuousOn
-  have hzP : z ∈ coveringPolyhedron C := hzQ.1
-  have hzx : f z ≤ f x := hzQ.2
-  have hglob : ∀ w ∈ coveringPolyhedron C, f z ≤ f w := by
-    intro w hw
-    by_cases h : f w ≤ f x
-    · exact isMinOn_iff.1 hzmin w ⟨hw, h⟩
-    · push_neg at h
-      exact hzx.trans h.le
-  have hF : IsCompact (coveringPolyhedron C ∩ {y | f y = f z}) := by
-    apply hQ.of_isClosed_subset (hPclosed.inter (isClosed_eq hf continuous_const))
-    rintro y ⟨hyP, hyf⟩
-    have hyf' : f y = f z := hyf
-    have hyx : f y ≤ f x := by rw [hyf']; exact hzx
-    exact ⟨hyP, hyx⟩
-  have hFne : (coveringPolyhedron C ∩ {y | f y = f z}).Nonempty :=
-    ⟨z, hzP, (rfl : f z = f z)⟩
-  obtain ⟨y, hy⟩ := hF.extremePoints_nonempty hFne
-  rw [mem_extremePoints] at hy
-  obtain ⟨⟨hyP, hyf⟩, hyext⟩ := hy
-  have hyf' : f y = f z := hyf
-  refine ⟨y, ?_, ?_⟩
-  · rw [mem_extremePoints]
-    refine ⟨hyP, fun x₁ hx₁ x₂ hx₂ hseg => ?_⟩
-    obtain ⟨a, b, ha, hb, hab, hxy⟩ := hseg
-    have h1 := hglob x₁ hx₁
-    have h2 := hglob x₂ hx₂
-    have hsum : f y = a * f x₁ + b * f x₂ := by
-      rw [← hxy]
-      exact hlinear a b x₁ x₂
-    have hzab : f z = (a + b) * f z := by rw [hab, one_mul]
-    have key : a * (f x₁ - f z) + b * (f x₂ - f z) = 0 := by linarith
-    have t1 : 0 ≤ a * (f x₁ - f z) := mul_nonneg ha.le (sub_nonneg.2 h1)
-    have t2 : 0 ≤ b * (f x₂ - f z) := mul_nonneg hb.le (sub_nonneg.2 h2)
-    have z1 : a * (f x₁ - f z) = 0 := by linarith
-    have z2 : b * (f x₂ - f z) = 0 := by linarith
-    have e1 : f x₁ = f z := by
-      rcases mul_eq_zero.1 z1 with h | h
-      · exact absurd h ha.ne'
-      · linarith
-    have e2 : f x₂ = f z := by
-      rcases mul_eq_zero.1 z2 with h | h
-      · exact absurd h hb.ne'
-      · linarith
-    have hx₁F : x₁ ∈ coveringPolyhedron C ∩ {y | f y = f z} := ⟨hx₁, e1⟩
-    have hx₂F : x₂ ∈ coveringPolyhedron C ∩ {y | f y = f z} := ⟨hx₂, e2⟩
-    exact hyext x₁ hx₁F x₂ hx₂F ⟨a, b, ha, hb, hab, hxy⟩
-  · show f y ≤ f x
-    rw [hyf']
-    exact hzx
+  exact minExtreme _ (coveringClosed C) (fun z hz => hz.1) x hx
